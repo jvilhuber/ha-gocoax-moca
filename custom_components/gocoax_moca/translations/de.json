@@ -55,7 +55,7 @@
     "step": {
       "init": {
         "title": "Optionen",
-        "description": "Ein Abschnitt je Adapter. IP-Adresse: wo die Integration den Adapter erreicht; der erste Adapter braucht eine, die übrigen sind optional (ohne IP wird der Adapter trotzdem angezeigt, nur ohne seine Ethernet-Zähler). Eine geänderte IP wird geprüft: Der Adapter dort muss diese MAC haben. Hersteller/Modell: vorausgefüllt mit den aktuell verwendeten Angaben; automatisch erkannte Werte (Web-UI des Adapters, sonst der MaxLinear-Chip) werden nur gespeichert, wenn du sie änderst, ein geleertes Feld schaltet zurück auf automatisch.",
+        "description": "Ein Abschnitt je Adapter. IP-Adresse: wo die Integration den Adapter erreicht. Der Adapter, mit dem die Integration eingerichtet wurde, braucht eine; für die übrigen ist sie optional (ohne IP wird der Adapter trotzdem angezeigt, nur ohne seine Ethernet-Zähler). Eine geänderte IP wird geprüft: Der Adapter dort muss diese MAC haben. Hersteller/Modell: vorausgefüllt mit den aktuell verwendeten Angaben. Automatisch erkannte Werte werden nur gespeichert, wenn du sie änderst; ein geleertes Feld schaltet zurück auf automatisch.",
         "data": {
           "scan_interval": "Abfrageintervall (Sekunden)"
         },

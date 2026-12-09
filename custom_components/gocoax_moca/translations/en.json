@@ -55,7 +55,7 @@
     "step": {
       "init": {
         "title": "Options",
-        "description": "One section per adapter. IP address: where the integration reaches the adapter; the first adapter needs one, the others are optional (without one the adapter is still shown, just without its Ethernet counters). A changed IP is checked: the adapter answering there must have this MAC. Make/model: prefilled with what is currently used; values detected automatically (adapter web interface, otherwise the MaxLinear chip) are only stored if you change them, clear a field to go back to automatic.",
+        "description": "One section per adapter. IP address: where the integration reaches the adapter. The adapter the integration was set up with needs one; for the others it is optional (without one the adapter is still shown, just without its Ethernet counters). A changed IP is checked: the adapter answering there must have this MAC. Make/model: prefilled with what is currently used. Automatically detected values are only stored if you change them; clear a field to go back to automatic.",
         "data": {
           "scan_interval": "Polling interval (seconds)"
         },
