@@ -6,7 +6,8 @@ waehlbaren Pfad, sondern nur die Schluessel aus dieser Tabelle -- damit kann
 keine spaetere Aenderung versehentlich schreibend zugreifen.
 
 Alle Eintraege stammen aus dem Web-UI. eth_phy, fw_versions, privacy_cfg, dhcp,
-netmask und gateway sind nur auf einem Symarix TMU 31 verifiziert.
+netmask und gateway sind nur auf einem Symarix TMU 31 verifiziert; tx_power,
+beacon_power, band_mask und preferred_nc auf TMU 31 und Kiwee 2.5G.
 
 Nie aufnehmen: 0x1050/0x1400 (MoCA-Privacy-Passwort) und 0x20e
 (Admin-Passwort) -- die liefert die Firmware im Klartext bzw. als Hash.
@@ -34,5 +35,11 @@ READ_REGISTERS = MappingProxyType(
         "dhcp": "/ms/1/0x217/GET",  # 1 = DHCP-Client an
         "netmask": "/ms/1/0x210/GET",
         "gateway": "/ms/1/0x211/GET",
+        # MoCA-Einstellungen, aus der Kiwee-Setupseite (index.html); TMU 31
+        # liefert dieselben Register.
+        "tx_power": "/ms/0/0x10a8/GET",  # Sendeleistungsstufe 0..10
+        "beacon_power": "/ms/0/0x100e/GET",  # Beacon-Leistungsstufe 0..10
+        "band_mask": "/ms/0/0x1009/GET",  # Bit je Band, s. decode.BAND_NAMES
+        "preferred_nc": "/ms/0/0x1002/GET",  # Bit 0: bevorzugter NC
     }
 )

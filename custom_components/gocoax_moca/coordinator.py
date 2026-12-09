@@ -69,8 +69,6 @@ AUTH_GRACE = timedelta(hours=1)
 # nur so oft gelesen statt bei jedem Poll.
 STATIC_INFO_INTERVAL = timedelta(hours=1)
 STATIC_RETRY_INTERVAL = timedelta(minutes=5)
-# Register, die eine Firmware ablehnt, so lange nicht erneut fragen.
-UNSUPPORTED_BACKOFF = timedelta(hours=1)
 
 type GoCoaxConfigEntry = ConfigEntry[GoCoaxCoordinator]
 
@@ -110,8 +108,11 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
         self._static_info: dict[str, tuple[datetime, dict[str, Any]]] = {}
         # MACs, fuer die schon in HAs DHCP-Daten nach einer IP gesucht wurde.
         self._ip_lookup_done: set[str] = set()
-        # (Host, Register) -> bis wann nicht mehr fragen (Firmware lehnt es ab).
-        self._unsupported: dict[tuple[str, str], datetime] = {}
+        # (Host, Register), die die Firmware ablehnt (400 auch nach Token-Refresh).
+        # Gilt bis zum naechsten Laden der Integration: die Kiwee-Firmware kennt
+        # z. B. 0x307 gar nicht, und jede Ablehnung kostet einen Token-Refresh,
+        # der offene Web-UI-Sitzungen am Adapter abmeldet.
+        self._unsupported: set[tuple[str, str]] = set()
 
     @property
     def network_id(self) -> str:
@@ -284,10 +285,12 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
     async def _fetch_adapter_info(self, client: GoCoaxClient) -> AdapterInfo:
         """Zustand und Stammdaten dieses Adapters -- jedes Register einzeln.
 
-        Nur auf Symarix TMU 31 verifiziert. Regeln:
+        Verifiziert auf Symarix TMU 31 und Kiwee Broadband 2.5G (letztere kennt
+        0x307 nicht). Regeln:
         - Ein Register, das die Firmware ablehnt (400 auch nach Token-Refresh),
-          wird fuer UNSUPPORTED_BACKOFF nicht mehr gefragt -- sonst kostet es bei
-          jedem Poll einen Token-Refresh und wirft offene Web-UI-Sitzungen raus.
+          wird bis zum naechsten Laden der Integration nicht mehr gefragt --
+          jede Ablehnung kostet einen Token-Refresh und wirft offene
+          Web-UI-Sitzungen raus.
         - Beim ersten Timeout/Verbindungsfehler bricht dieser Host fuer diesen
           Poll ab: ein haengender Adapter darf den Poll nicht um n x 10 s
           verlaengern.
@@ -304,14 +307,20 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
             nonlocal aborted
             if aborted:
                 return None
-            until = self._unsupported.get((host, name))
-            if until is not None and now < until:
+            if (host, name) in self._unsupported:
                 return None
             try:
                 return await fn()
             except GoCoaxCsrfError as err:
                 _LOGGER.debug("%s: %s abgelehnt, pausiert: %s", host, name, err)
-                self._unsupported[(host, name)] = now + UNSUPPORTED_BACKOFF
+                if (host, name) not in self._unsupported:
+                    _LOGGER.info(
+                        "%s: Register %s wird von dieser Firmware nicht unterstuetzt,"
+                        " wird bis zum Neuladen nicht mehr abgefragt",
+                        host,
+                        name,
+                    )
+                self._unsupported.add((host, name))
             except (GoCoaxError, ClientError, TimeoutError) as err:
                 _LOGGER.debug("%s: %s nicht lesbar: %s", host, name, err)
                 aborted = True
@@ -334,6 +343,10 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
             ip = await read("own_ip", client.async_own_ip)
             mask = await read("netmask", client.async_netmask)
             gw = await read("gateway", client.async_gateway)
+            txp = await read("tx_power", client.async_tx_power)
+            bcp = await read("beacon_power", client.async_beacon_power)
+            band = await read("band_mask", client.async_band_mask)
+            pnc = await read("preferred_nc", client.async_preferred_nc)
             fresh = {
                 "fw_active": dotted_version(fw[0]) if fw else None,
                 "fw_backup": dotted_version(fw[1]) if fw and len(fw) > 1 else None,
@@ -342,6 +355,10 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
                 "ip_address": ipv4(ip[0]) if ip else None,
                 "netmask": ipv4(mask[0]) if mask else None,
                 "gateway": ipv4(gw[0]) if gw else None,
+                "tx_power": txp[0] if txp else None,
+                "beacon_power": bcp[0] if bcp else None,
+                "band_mask": band[0] if band else None,
+                "preferred_nc": bool(pnc[0] & 1) if pnc else None,
             }
             # Feldweise: neuer Wert gewinnt, sonst bleibt der letzte gute.
             static = {k: v if v is not None else static.get(k) for k, v in fresh.items()}

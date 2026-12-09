@@ -43,6 +43,11 @@ class AdapterInfo:
     ip_address: str | None = None
     netmask: str | None = None
     gateway: str | None = None
+    # MoCA-Einstellungen (0x10a8, 0x100e, 0x1009, 0x1002).
+    tx_power: int | None = None
+    beacon_power: int | None = None
+    band_mask: int | None = None
+    preferred_nc: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

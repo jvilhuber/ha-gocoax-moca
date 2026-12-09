@@ -83,6 +83,9 @@
       },
       "privacy": {
         "name": "MoCA-Verschlüsselung"
+      },
+      "preferred_nc": {
+        "name": "Bevorzugter Network Coordinator"
       }
     },
     "sensor": {
@@ -173,6 +176,15 @@
       },
       "gateway": {
         "name": "Gateway"
+      },
+      "tx_power": {
+        "name": "Sendeleistungsstufe"
+      },
+      "beacon_power": {
+        "name": "Beacon-Leistungsstufe"
+      },
+      "band_mask": {
+        "name": "Scan-Bänder"
       }
     }
   }

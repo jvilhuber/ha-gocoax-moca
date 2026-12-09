@@ -83,6 +83,9 @@
       },
       "privacy": {
         "name": "MoCA privacy"
+      },
+      "preferred_nc": {
+        "name": "Preferred network coordinator"
       }
     },
     "sensor": {
@@ -173,6 +176,15 @@
       },
       "gateway": {
         "name": "Gateway"
+      },
+      "tx_power": {
+        "name": "TX power level"
+      },
+      "beacon_power": {
+        "name": "Beacon power level"
+      },
+      "band_mask": {
+        "name": "Scan bands"
       }
     }
   }

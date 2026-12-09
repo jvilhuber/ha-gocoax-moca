@@ -17,6 +17,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
 from .coordinator import GoCoaxConfigEntry, GoCoaxCoordinator
+from .api.decode import band_names
 from .entity import GoCoaxNetworkEntity, GoCoaxNodeEntity
 from .models import MocaNetwork, MocaNode
 
@@ -231,6 +232,32 @@ NODE_SENSORS: tuple[GoCoaxNodeSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         needs_info=True,
         value_fn=lambda node: node.info.gateway if node.info else None,
+    ),
+    # MoCA-Einstellungen: aendern sich nur, wenn jemand im Web-UI etwas umstellt.
+    GoCoaxNodeSensorDescription(
+        key="tx_power",
+        translation_key="tx_power",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: node.info.tx_power if node.info else None,
+    ),
+    GoCoaxNodeSensorDescription(
+        key="beacon_power",
+        translation_key="beacon_power",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: node.info.beacon_power if node.info else None,
+    ),
+    GoCoaxNodeSensorDescription(
+        key="band_mask",
+        translation_key="band_mask",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: (
+            band_names(node.info.band_mask)
+            if node.info and node.info.band_mask is not None
+            else None
+        ),
     ),
 )
 

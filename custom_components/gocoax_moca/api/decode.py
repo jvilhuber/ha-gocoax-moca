@@ -24,6 +24,16 @@ ETH_SPEED_MBIT = {0: 10, 1: 100, 2: 1000, 4: 2500}
 
 PRIVACY_ENABLED_BIT = 0x80
 
+# Bandmaske 0x1009: Bit i = BAND_NAMES[i] (Reihenfolge aus dem Kiwee-Web-UI;
+# auf TMU 31 nicht gegengeprueft).
+BAND_NAMES = ("D-Ext", "D-Low", "D-High", "E", "F-SAT", "F-CBL", "H", "Custom")
+
+
+def band_names(mask: int) -> str:
+    """Bandmaske als lesbare Liste, z. B. 'D-Ext, D-Low, D-High'."""
+    names = [name for bit, name in enumerate(BAND_NAMES) if mask & (1 << bit)]
+    return ", ".join(names) if names else f"0x{mask:x}"
+
 NET_MAC_HI = 0
 NET_MAC_LO = 1
 NET_MOCA_VER = 4

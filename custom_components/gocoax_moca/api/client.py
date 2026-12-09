@@ -220,6 +220,22 @@ class GoCoaxClient:
     async def async_gateway(self) -> list[int]:
         return await self._post("gateway")
 
+    async def async_tx_power(self) -> list[int]:
+        """0x10a8: Sendeleistungsstufe (Index 0..10 wie im Kiwee-Web-UI)."""
+        return await self._post("tx_power")
+
+    async def async_beacon_power(self) -> list[int]:
+        """0x100e: Beacon-Leistungsstufe (Index 0..10)."""
+        return await self._post("beacon_power")
+
+    async def async_band_mask(self) -> list[int]:
+        """0x1009: Scan-Baender als Bitmaske (decode.BAND_NAMES)."""
+        return await self._post("band_mask")
+
+    async def async_preferred_nc(self) -> list[int]:
+        """0x1002: Bit 0 = Adapter will Network Coordinator werden."""
+        return await self._post("preferred_nc")
+
     async def async_dhcp(self) -> list[int]:
         """0x217: 1 = DHCP-Client an, 0 = statische IP."""
         return await self._post("dhcp")

@@ -49,6 +49,12 @@ INFO_BINARY_SENSORS: tuple[GoCoaxInfoBinarySensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda info: info.privacy,
     ),
+    GoCoaxInfoBinarySensorDescription(
+        key="preferred_nc",
+        translation_key="preferred_nc",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda info: info.preferred_nc,
+    ),
 )
 
 
