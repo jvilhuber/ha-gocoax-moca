@@ -76,112 +76,128 @@
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_0_info}"
           },
           "adapter_1": {
             "name": "{adapter_1}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_1_info}"
           },
           "adapter_2": {
             "name": "{adapter_2}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_2_info}"
           },
           "adapter_3": {
             "name": "{adapter_3}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_3_info}"
           },
           "adapter_4": {
             "name": "{adapter_4}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_4_info}"
           },
           "adapter_5": {
             "name": "{adapter_5}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_5_info}"
           },
           "adapter_6": {
             "name": "{adapter_6}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_6_info}"
           },
           "adapter_7": {
             "name": "{adapter_7}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_7_info}"
           },
           "adapter_8": {
             "name": "{adapter_8}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_8_info}"
           },
           "adapter_9": {
             "name": "{adapter_9}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_9_info}"
           },
           "adapter_10": {
             "name": "{adapter_10}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_10_info}"
           },
           "adapter_11": {
             "name": "{adapter_11}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_11_info}"
           },
           "adapter_12": {
             "name": "{adapter_12}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_12_info}"
           },
           "adapter_13": {
             "name": "{adapter_13}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_13_info}"
           },
           "adapter_14": {
             "name": "{adapter_14}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_14_info}"
           },
           "adapter_15": {
             "name": "{adapter_15}",
             "data": {
               "manufacturer": "Hersteller",
               "model": "Modell"
-            }
+            },
+            "description": "{adapter_15_info}"
           }
         }
       }

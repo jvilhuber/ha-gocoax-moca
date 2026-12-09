@@ -420,13 +420,14 @@ class GoCoaxOptionsFlow(OptionsFlow):
         # Beim Absenden genau diese Zuordnung verwenden, auch wenn sich das Netz
         # inzwischen geaendert hat.
         self._vendor_sections = {
-            f"adapter_{i}": mac for i, (mac, _) in enumerate(adapters)
+            f"adapter_{i}": mac for i, (mac, _, _) in enumerate(adapters)
         }
         schema: dict[Any, Any] = {}
         placeholders: dict[str, str] = {}
-        for i, (mac, label) in enumerate(adapters):
+        for i, (mac, label, info) in enumerate(adapters):
             key = f"adapter_{i}"
             placeholders[key] = label
+            placeholders[f"{key}_info"] = info
             # Vorausgefuellt mit dem, was gerade gilt (Nutzerangabe > Web-UI > Chip).
             if coordinator is not None:
                 manufacturer, model = coordinator.vendor_for(mac)
@@ -456,14 +457,27 @@ class GoCoaxOptionsFlow(OptionsFlow):
             description_placeholders=placeholders,
         )
 
+    def _adapter_ip(self, mac: str) -> str | None:
+        """Konfigurierte bzw. vom Adapter gemeldete IP, falls bekannt."""
+        if mac == self.config_entry.unique_id:
+            return self.config_entry.data.get(CONF_HOST)
+        if host := self.config_entry.data.get(CONF_PEERS, {}).get(mac):
+            return host
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        node = coordinator.data.nodes.get(mac) if coordinator and coordinator.data else None
+        return node.info.ip_address if node and node.info else None
+
     def _auto_vendor(self, mac: str) -> tuple[str, str]:
         coordinator = getattr(self.config_entry, "runtime_data", None)
         if coordinator is None:
             return DEFAULT_VENDOR
         return coordinator.auto_vendor(mac)
 
-    def _vendor_adapters(self) -> list[tuple[str, str]]:
-        """(MAC, Anzeigename) der Adapter im Netz, danach solche mit Angaben.
+    def _vendor_adapters(self) -> list[tuple[str, str, str]]:
+        """(MAC, Ueberschrift, Detailzeile) der Adapter im Netz, danach solche mit Angaben.
+
+        Ueberschrift ist der Geraetename (der den Raum nennt) -- niemand erkennt
+        einen Adapter an seiner MAC. MAC und IP stehen in der Detailzeile.
 
         Hoechstens MAX_VENDOR_SECTIONS -- so viele Abschnitte sind uebersetzt.
         """
@@ -476,7 +490,7 @@ class GoCoaxOptionsFlow(OptionsFlow):
             - set(in_network)
         )
         registry = async_get_device_registry(self.hass)
-        adapters: list[tuple[str, str]] = []
+        adapters: list[tuple[str, str, str]] = []
         for mac in (in_network + others)[:MAX_VENDOR_SECTIONS]:
             identifier = (DOMAIN, mac)
             if hasattr(registry, "async_get_device_by_identifier"):
@@ -487,7 +501,10 @@ class GoCoaxOptionsFlow(OptionsFlow):
                 device = registry.async_get_device(identifiers={identifier})
             name = (device.name_by_user or device.name) if device else None
             pretty = format_mac(mac)
-            adapters.append((mac, f"{name} ({pretty})" if name else pretty))
+            info = f"MAC {pretty}"
+            if ip := self._adapter_ip(mac):
+                info += f" · IP {ip}"
+            adapters.append((mac, name or pretty, info))
         return adapters
 
     async def async_step_settings(
