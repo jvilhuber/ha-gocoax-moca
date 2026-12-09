@@ -47,9 +47,9 @@ from .coordinator import GoCoaxConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
-# So viele Adapter-Abschnitte hat der Dialog "Hersteller/Modell" (MoCA: max. 16
-# Knoten); fuer jeden gibt es einen Eintrag in strings.json.
-MAX_VENDOR_SECTIONS = 16
+# So viele Adapter-Abschnitte hat der Optionsdialog (MoCA: max. 16 Knoten); fuer
+# jeden gibt es einen Eintrag in strings.json.
+MAX_SECTIONS = 16
 
 USER_SCHEMA = vol.Schema(
     {
@@ -375,68 +375,65 @@ class GoCoaxConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class GoCoaxOptionsFlow(OptionsFlow):
-    """Poll-Intervall, IPs der weiteren Adapter und Hersteller/Modell je Adapter.
+    """Poll-Intervall und je Adapter: IP, Hersteller, Modell -- auf einer Seite.
 
-    Die Peer-IPs gehoeren hierher und nicht nur in den Einrichtungsdialog: wer
-    sie dort leer laesst -- was ausdruecklich erlaubt ist -- soll sie spaeter
-    nachtragen koennen, ohne die Integration neu anzulegen.
+    Ein Abschnitt je Adapter (adapter_0 ... adapter_15, MoCA erlaubt hoechstens
+    16 Knoten), betitelt mit dem Geraetenamen; die MAC steht darunter. Die IPs
+    gehoeren hierher und nicht nur in den Einrichtungsdialog: wer sie dort leer
+    laesst -- was ausdruecklich erlaubt ist -- soll sie spaeter nachtragen
+    koennen, ohne die Integration neu anzulegen.
     """
 
-    # Abschnitt -> MAC des zuletzt angezeigten Hersteller/Modell-Formulars.
-    _vendor_sections: dict[str, str] = {}
+    # Abschnitt -> MAC des zuletzt angezeigten Formulars.
+    _sections: dict[str, str] = {}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["settings", "vendors"])
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
 
-    async def async_step_vendors(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Hersteller/Modell je Adapter, fuer Marken, deren Web-UI nichts verraet.
-
-        Ein Abschnitt je Adapter (adapter_0 ... adapter_15, MoCA erlaubt hoechstens
-        16 Knoten); dessen Titel kommt per Platzhalter aus dem Geraetenamen.
-        Leere Felder heissen: automatisch (Web-UI, sonst der Chip).
-        """
-        coordinator = getattr(self.config_entry, "runtime_data", None)
         if user_input is not None:
-            overrides: dict[str, dict[str, str]] = {}
-            for key, mac in self._vendor_sections.items():
-                values = user_input.get(key) or {}
-                auto = dict(zip(("manufacturer", "model"), self._auto_vendor(mac)))
-                for attr in ("manufacturer", "model"):
-                    value = (values.get(attr) or "").strip()
-                    # Nur Abweichungen von der Automatik speichern: wer den
-                    # vorausgefuellten Wert stehen laesst, friert ihn nicht ein.
-                    if value and value != auto[attr]:
-                        overrides.setdefault(mac, {})[attr] = value
-            # Die Optionen werden als Ganzes ersetzt -- das Intervall mitnehmen.
-            return self.async_create_entry(
-                data={**self.config_entry.options, CONF_VENDOR_OVERRIDES: overrides}
-            )
+            result = await self._async_save(user_input, errors, placeholders)
+            if result is not None:
+                return result
 
-        adapters = self._vendor_adapters()
+        adapters = self._adapters()
         # Beim Absenden genau diese Zuordnung verwenden, auch wenn sich das Netz
         # inzwischen geaendert hat.
-        self._vendor_sections = {
-            f"adapter_{i}": mac for i, (mac, _, _) in enumerate(adapters)
+        self._sections = {f"adapter_{i}": mac for i, (mac, _, _) in enumerate(adapters)}
+        interval = (
+            user_input[CONF_SCAN_INTERVAL]
+            if user_input
+            else self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        )
+        schema: dict[Any, Any] = {
+            vol.Required(CONF_SCAN_INTERVAL, default=interval): vol.All(
+                vol.Coerce(int),
+                vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL),
+            )
         }
-        schema: dict[Any, Any] = {}
-        placeholders: dict[str, str] = {}
         for i, (mac, label, info) in enumerate(adapters):
             key = f"adapter_{i}"
             placeholders[key] = label
             placeholders[f"{key}_info"] = info
-            # Vorausgefuellt mit dem, was gerade gilt (Nutzerangabe > Web-UI > Chip).
-            if coordinator is not None:
-                manufacturer, model = coordinator.vendor_for(mac)
+            if user_input and key in user_input:
+                # Nach einem Fehler die Eingaben stehen lassen.
+                values = dict(user_input[key])
             else:
-                manufacturer, model = self._auto_vendor(mac)
-            values = {"manufacturer": manufacturer, "model": model}
+                manufacturer, model = self._vendor(mac)
+                values = {
+                    CONF_HOST: self._configured_host(mac) or "",
+                    "manufacturer": manufacturer,
+                    "model": model,
+                }
             schema[vol.Required(key)] = section(
                 vol.Schema(
                     {
+                        vol.Optional(
+                            CONF_HOST,
+                            description={"suggested_value": values.get(CONF_HOST, "")},
+                        ): str,
                         vol.Optional(
                             "manufacturer",
                             description={
@@ -451,21 +448,105 @@ class GoCoaxOptionsFlow(OptionsFlow):
                 ),
                 {"collapsed": False},
             )
+        placeholders.setdefault("error_adapter", "")
         return self.async_show_form(
-            step_id="vendors",
+            step_id="init",
             data_schema=vol.Schema(schema),
+            errors=errors,
             description_placeholders=placeholders,
         )
 
-    def _adapter_ip(self, mac: str) -> str | None:
-        """Konfigurierte bzw. vom Adapter gemeldete IP, falls bekannt."""
+    async def _async_save(
+        self,
+        user_input: dict[str, Any],
+        errors: dict[str, str],
+        placeholders: dict[str, str],
+    ) -> ConfigFlowResult | None:
+        """Prueft die IPs und speichert alles; None bei einem Fehler."""
+        own = self.config_entry.unique_id
+        host = self.config_entry.data[CONF_HOST]
+        peers: dict[str, str] = {}
+        overrides: dict[str, dict[str, str]] = {}
+        names = {mac: label for mac, label, _ in self._adapters()}
+
+        for key, mac in self._sections.items():
+            values = user_input.get(key) or {}
+            ip = (values.get(CONF_HOST) or "").strip()
+            current = self._configured_host(mac)
+            if mac == own and not ip:
+                # Ohne Host-IP gibt es keinen Einstiegspunkt ins Netz.
+                errors["base"] = "host_required"
+                placeholders["error_adapter"] = names.get(mac, format_mac(mac))
+                return None
+            if ip and ip != current:
+                error = await self._async_check_ip(ip, mac)
+                if error is not None:
+                    errors["base"] = error
+                    placeholders["error_adapter"] = names.get(mac, format_mac(mac))
+                    return None
+            if mac == own:
+                host = ip
+            elif ip:
+                peers[mac] = ip
+
+            auto = dict(zip(("manufacturer", "model"), self._auto_vendor(mac)))
+            for attr in ("manufacturer", "model"):
+                value = (values.get(attr) or "").strip()
+                # Nur Abweichungen von der Automatik speichern: wer den
+                # vorausgefuellten Wert stehen laesst, friert ihn nicht ein.
+                if value and value != auto[attr]:
+                    overrides.setdefault(mac, {})[attr] = value
+
+        # Adapter, die gerade nicht im Formular stehen, behalten ihre IP.
+        for mac, ip in self.config_entry.data.get(CONF_PEERS, {}).items():
+            if mac not in self._sections.values():
+                peers[mac] = ip
+        # Host und Peers liegen im Entry-Data (der Setup-Pfad schreibt sie dort),
+        # Intervall und Hersteller/Modell in den Optionen.
+        self.hass.config_entries.async_update_entry(
+            self.config_entry,
+            data={**self.config_entry.data, CONF_HOST: host, CONF_PEERS: peers},
+        )
+        return self.async_create_entry(
+            data={
+                **self.config_entry.options,
+                CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+                CONF_VENDOR_OVERRIDES: overrides,
+            }
+        )
+
+    async def _async_check_ip(self, ip: str, mac: str) -> str | None:
+        """Fehlerschluessel, falls unter ip nicht genau dieser Adapter antwortet."""
+        try:
+            info = await _probe(
+                self.hass,
+                ip,
+                self.config_entry.data[CONF_USERNAME],
+                self.config_entry.data[CONF_PASSWORD],
+            )
+        except GoCoaxAuthError:
+            return "invalid_auth"
+        except (GoCoaxError, ClientError, TimeoutError) as err:
+            # %s, not %r: the repr of aiohttp errors carries the request headers,
+            # including the Basic-Auth credentials.
+            _LOGGER.warning("Adapter not reachable: %s: %s", type(err).__name__, err)
+            return "cannot_connect"
+        if info["own_mac"] != mac:
+            return "peer_mac_mismatch"
+        return None
+
+    def _configured_host(self, mac: str) -> str | None:
+        """Die in der Integration hinterlegte IP dieses Adapters."""
         if mac == self.config_entry.unique_id:
             return self.config_entry.data.get(CONF_HOST)
-        if host := self.config_entry.data.get(CONF_PEERS, {}).get(mac):
-            return host
+        return self.config_entry.data.get(CONF_PEERS, {}).get(mac)
+
+    def _vendor(self, mac: str) -> tuple[str, str]:
+        """Was gerade gilt: Nutzerangabe > Web-UI > Chip."""
         coordinator = getattr(self.config_entry, "runtime_data", None)
-        node = coordinator.data.nodes.get(mac) if coordinator and coordinator.data else None
-        return node.info.ip_address if node and node.info else None
+        if coordinator is None:
+            return DEFAULT_VENDOR
+        return coordinator.vendor_for(mac)
 
     def _auto_vendor(self, mac: str) -> tuple[str, str]:
         coordinator = getattr(self.config_entry, "runtime_data", None)
@@ -473,25 +554,25 @@ class GoCoaxOptionsFlow(OptionsFlow):
             return DEFAULT_VENDOR
         return coordinator.auto_vendor(mac)
 
-    def _vendor_adapters(self) -> list[tuple[str, str, str]]:
-        """(MAC, Ueberschrift, Detailzeile) der Adapter im Netz, danach solche mit Angaben.
+    def _adapters(self) -> list[tuple[str, str, str]]:
+        """(MAC, Ueberschrift, Detailzeile) aller bekannten Adapter.
 
+        Erst die im Netz sichtbaren, dann konfigurierte, die gerade fehlen.
         Ueberschrift ist der Geraetename (der den Raum nennt) -- niemand erkennt
-        einen Adapter an seiner MAC. MAC und IP stehen in der Detailzeile.
-
-        Hoechstens MAX_VENDOR_SECTIONS -- so viele Abschnitte sind uebersetzt.
+        einen Adapter an seiner MAC; die steht in der Detailzeile. Hoechstens
+        MAX_SECTIONS -- so viele Abschnitte sind uebersetzt.
         """
         coordinator = getattr(self.config_entry, "runtime_data", None)
         in_network: list[str] = []
         if coordinator is not None and coordinator.data is not None:
             in_network = sorted(coordinator.data.nodes)
-        others = sorted(
-            set(self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {}))
-            - set(in_network)
-        )
+        known = {self.config_entry.unique_id} if self.config_entry.unique_id else set()
+        known |= set(self.config_entry.data.get(CONF_PEERS, {}))
+        known |= set(self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {}))
+        others = sorted(known - set(in_network))
         registry = async_get_device_registry(self.hass)
         adapters: list[tuple[str, str, str]] = []
-        for mac in (in_network + others)[:MAX_VENDOR_SECTIONS]:
+        for mac in (in_network + others)[:MAX_SECTIONS]:
             identifier = (DOMAIN, mac)
             if hasattr(registry, "async_get_device_by_identifier"):
                 device = registry.async_get_device_by_identifier(
@@ -501,83 +582,5 @@ class GoCoaxOptionsFlow(OptionsFlow):
                 device = registry.async_get_device(identifiers={identifier})
             name = (device.name_by_user or device.name) if device else None
             pretty = format_mac(mac)
-            info = f"MAC {pretty}"
-            if ip := self._adapter_ip(mac):
-                info += f" · IP {ip}"
-            adapters.append((mac, name or pretty, info))
+            adapters.append((mac, name or pretty, f"MAC {pretty}"))
         return adapters
-
-    async def async_step_settings(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        peers = self._known_peers()
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            configured: dict[str, str] = {}
-            for mac in peers:
-                host = (user_input.get(mac) or "").strip()
-                if not host:
-                    continue
-                try:
-                    info = await _probe(
-                        self.hass,
-                        host,
-                        self.config_entry.data[CONF_USERNAME],
-                        self.config_entry.data[CONF_PASSWORD],
-                    )
-                except GoCoaxAuthError:
-                    errors["base"] = "invalid_auth"
-                    break
-                except (GoCoaxError, ClientError, TimeoutError) as err:
-                    # %s, not %r: the repr of aiohttp errors carries the request headers,
-                    # including the Basic-Auth credentials.
-                    _LOGGER.warning("Adapter not reachable: %s: %s", type(err).__name__, err)
-                    errors["base"] = "cannot_connect"
-                    break
-                if info["own_mac"] != mac:
-                    errors["base"] = "peer_mac_mismatch"
-                    break
-                configured[mac] = host
-            else:
-                # Peers liegen im Entry-Data (der Setup-Pfad schreibt sie dort),
-                # das Intervall in den Optionen.
-                self.hass.config_entries.async_update_entry(
-                    self.config_entry,
-                    data={**self.config_entry.data, CONF_PEERS: configured},
-                )
-                return self.async_create_entry(
-                    data={
-                        **self.config_entry.options,
-                        CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
-                    }
-                )
-
-        current_interval = self.config_entry.options.get(
-            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-        )
-        known_hosts = self.config_entry.data.get(CONF_PEERS, {})
-        schema = {
-            vol.Required(CONF_SCAN_INTERVAL, default=current_interval): vol.All(
-                vol.Coerce(int),
-                vol.Range(min=MIN_SCAN_INTERVAL, max=MAX_SCAN_INTERVAL),
-            )
-        }
-        for mac in peers:
-            schema[vol.Optional(mac, default=known_hosts.get(mac, ""))] = str
-
-        return self.async_show_form(
-            step_id="settings", data_schema=vol.Schema(schema), errors=errors
-        )
-
-    def _known_peers(self) -> list[str]:
-        """MACs aller Knoten ausser dem Host des Entries.
-
-        Quelle ist der letzte Poll; ist die Integration nicht geladen, bleiben
-        die bereits konfigurierten Peers uebrig.
-        """
-        own = self.config_entry.unique_id
-        coordinator = getattr(self.config_entry, "runtime_data", None)
-        if coordinator is not None and coordinator.data is not None:
-            return sorted(mac for mac in coordinator.data.nodes if mac != own)
-        return sorted(self.config_entry.data.get(CONF_PEERS, {}))

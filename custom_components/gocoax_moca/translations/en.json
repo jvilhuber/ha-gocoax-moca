@@ -55,157 +55,163 @@
     "step": {
       "init": {
         "title": "Options",
-        "menu_options": {
-          "settings": "Settings",
-          "vendors": "Adapter make/model"
-        }
-      },
-      "settings": {
+        "description": "One section per adapter. IP address: where the integration reaches the adapter; the first adapter needs one, the others are optional (without one the adapter is still shown, just without its Ethernet counters). A changed IP is checked: the adapter answering there must have this MAC. Make/model: prefilled with what is currently used; values detected automatically (adapter web interface, otherwise the MaxLinear chip) are only stored if you change them, clear a field to go back to automatic.",
         "data": {
           "scan_interval": "Polling interval (seconds)"
         },
-        "title": "Options",
-        "description": "Peer IPs are optional. Without one, the node is still shown, just without its Ethernet counters."
-      },
-      "vendors": {
-        "title": "Adapter make/model",
-        "description": "Prefilled with what is currently used. Values detected automatically (from the adapter web interface, otherwise the MaxLinear chip) are only stored if you change them; clear a field to go back to automatic. Useful for brands whose web interface does not name them, e.g. Kiwee.",
         "sections": {
           "adapter_0": {
             "name": "{adapter_0}",
+            "description": "{adapter_0_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_0_info}"
+            }
           },
           "adapter_1": {
             "name": "{adapter_1}",
+            "description": "{adapter_1_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_1_info}"
+            }
           },
           "adapter_2": {
             "name": "{adapter_2}",
+            "description": "{adapter_2_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_2_info}"
+            }
           },
           "adapter_3": {
             "name": "{adapter_3}",
+            "description": "{adapter_3_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_3_info}"
+            }
           },
           "adapter_4": {
             "name": "{adapter_4}",
+            "description": "{adapter_4_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_4_info}"
+            }
           },
           "adapter_5": {
             "name": "{adapter_5}",
+            "description": "{adapter_5_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_5_info}"
+            }
           },
           "adapter_6": {
             "name": "{adapter_6}",
+            "description": "{adapter_6_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_6_info}"
+            }
           },
           "adapter_7": {
             "name": "{adapter_7}",
+            "description": "{adapter_7_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_7_info}"
+            }
           },
           "adapter_8": {
             "name": "{adapter_8}",
+            "description": "{adapter_8_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_8_info}"
+            }
           },
           "adapter_9": {
             "name": "{adapter_9}",
+            "description": "{adapter_9_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_9_info}"
+            }
           },
           "adapter_10": {
             "name": "{adapter_10}",
+            "description": "{adapter_10_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_10_info}"
+            }
           },
           "adapter_11": {
             "name": "{adapter_11}",
+            "description": "{adapter_11_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_11_info}"
+            }
           },
           "adapter_12": {
             "name": "{adapter_12}",
+            "description": "{adapter_12_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_12_info}"
+            }
           },
           "adapter_13": {
             "name": "{adapter_13}",
+            "description": "{adapter_13_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_13_info}"
+            }
           },
           "adapter_14": {
             "name": "{adapter_14}",
+            "description": "{adapter_14_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_14_info}"
+            }
           },
           "adapter_15": {
             "name": "{adapter_15}",
+            "description": "{adapter_15_info}",
             "data": {
+              "host": "IP address",
               "manufacturer": "Make",
               "model": "Model"
-            },
-            "description": "{adapter_15_info}"
+            }
           }
         }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect",
-      "invalid_auth": "Invalid authentication",
-      "peer_mac_mismatch": "That address belongs to a different adapter than expected"
+      "cannot_connect": "{error_adapter}: failed to connect",
+      "invalid_auth": "{error_adapter}: invalid authentication",
+      "peer_mac_mismatch": "{error_adapter}: that address belongs to a different adapter",
+      "host_required": "{error_adapter}: this adapter needs an IP address, the integration connects through it"
     }
   },
   "entity": {

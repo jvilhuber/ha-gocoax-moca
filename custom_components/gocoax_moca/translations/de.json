@@ -55,157 +55,163 @@
     "step": {
       "init": {
         "title": "Optionen",
-        "menu_options": {
-          "settings": "Einstellungen",
-          "vendors": "Hersteller/Modell der Adapter"
-        }
-      },
-      "settings": {
+        "description": "Ein Abschnitt je Adapter. IP-Adresse: wo die Integration den Adapter erreicht; der erste Adapter braucht eine, die übrigen sind optional (ohne IP wird der Adapter trotzdem angezeigt, nur ohne seine Ethernet-Zähler). Eine geänderte IP wird geprüft: Der Adapter dort muss diese MAC haben. Hersteller/Modell: vorausgefüllt mit den aktuell verwendeten Angaben; automatisch erkannte Werte (Web-UI des Adapters, sonst der MaxLinear-Chip) werden nur gespeichert, wenn du sie änderst, ein geleertes Feld schaltet zurück auf automatisch.",
         "data": {
           "scan_interval": "Abfrageintervall (Sekunden)"
         },
-        "title": "Optionen",
-        "description": "Die Peer-IPs sind optional. Ohne IP wird der Knoten trotzdem angezeigt, nur ohne seine Ethernet-Zähler."
-      },
-      "vendors": {
-        "title": "Hersteller/Modell der Adapter",
-        "description": "Vorausgefüllt mit den aktuell verwendeten Angaben. Automatisch erkannte Werte (aus dem Web-UI des Adapters, sonst der MaxLinear-Chip) werden nur gespeichert, wenn du sie änderst; ein geleertes Feld schaltet zurück auf automatisch. Gedacht für Marken, deren Web-UI ihren Namen nicht nennt, z. B. Kiwee.",
         "sections": {
           "adapter_0": {
             "name": "{adapter_0}",
+            "description": "{adapter_0_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_0_info}"
+            }
           },
           "adapter_1": {
             "name": "{adapter_1}",
+            "description": "{adapter_1_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_1_info}"
+            }
           },
           "adapter_2": {
             "name": "{adapter_2}",
+            "description": "{adapter_2_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_2_info}"
+            }
           },
           "adapter_3": {
             "name": "{adapter_3}",
+            "description": "{adapter_3_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_3_info}"
+            }
           },
           "adapter_4": {
             "name": "{adapter_4}",
+            "description": "{adapter_4_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_4_info}"
+            }
           },
           "adapter_5": {
             "name": "{adapter_5}",
+            "description": "{adapter_5_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_5_info}"
+            }
           },
           "adapter_6": {
             "name": "{adapter_6}",
+            "description": "{adapter_6_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_6_info}"
+            }
           },
           "adapter_7": {
             "name": "{adapter_7}",
+            "description": "{adapter_7_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_7_info}"
+            }
           },
           "adapter_8": {
             "name": "{adapter_8}",
+            "description": "{adapter_8_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_8_info}"
+            }
           },
           "adapter_9": {
             "name": "{adapter_9}",
+            "description": "{adapter_9_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_9_info}"
+            }
           },
           "adapter_10": {
             "name": "{adapter_10}",
+            "description": "{adapter_10_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_10_info}"
+            }
           },
           "adapter_11": {
             "name": "{adapter_11}",
+            "description": "{adapter_11_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_11_info}"
+            }
           },
           "adapter_12": {
             "name": "{adapter_12}",
+            "description": "{adapter_12_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_12_info}"
+            }
           },
           "adapter_13": {
             "name": "{adapter_13}",
+            "description": "{adapter_13_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_13_info}"
+            }
           },
           "adapter_14": {
             "name": "{adapter_14}",
+            "description": "{adapter_14_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_14_info}"
+            }
           },
           "adapter_15": {
             "name": "{adapter_15}",
+            "description": "{adapter_15_info}",
             "data": {
+              "host": "IP-Adresse",
               "manufacturer": "Hersteller",
               "model": "Modell"
-            },
-            "description": "{adapter_15_info}"
+            }
           }
         }
       }
     },
     "error": {
-      "cannot_connect": "Verbindung fehlgeschlagen",
-      "invalid_auth": "Ungültige Zugangsdaten",
-      "peer_mac_mismatch": "Unter dieser Adresse antwortet ein anderer Adapter als erwartet"
+      "cannot_connect": "{error_adapter}: Verbindung fehlgeschlagen",
+      "invalid_auth": "{error_adapter}: Ungültige Zugangsdaten",
+      "peer_mac_mismatch": "{error_adapter}: Unter dieser Adresse antwortet ein anderer Adapter",
+      "host_required": "{error_adapter}: Dieser Adapter braucht eine IP-Adresse, über ihn verbindet sich die Integration"
     }
   },
   "entity": {
