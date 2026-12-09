@@ -18,6 +18,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 
 from aiohttp import (
     ClientResponseError,
@@ -32,6 +33,7 @@ from .registers import READ_REGISTERS
 _LOGGER = logging.getLogger(__name__)
 
 _TIMEOUT = ClientTimeout(total=10)
+_TITLE_RE = re.compile(r"<title>([^<]*)</title>", re.IGNORECASE)
 
 # Pages that may set the csrf_token cookie, tried in this order. GoCoax firmware
 # serves /devStatus.html. The Symarix TMU 31 (same MXL371x API) has a single-page
@@ -158,6 +160,27 @@ class GoCoaxClient:
                         ) from err
 
         raise AssertionError("unerreichbar")  # pragma: no cover
+
+    async def async_page_title(self) -> str | None:
+        """<title> der Startseite -- daran erkennen sich manche Marken.
+
+        Laeuft unter dem Lock: die Startseite setzt ein neues csrf_token, das
+        sonst das gemerkte Token eines parallelen Reads entwerten koennte.
+        """
+        async with self._lock:
+            async with self._session.get(
+                f"{self._base}/", headers=self._auth_header, timeout=_TIMEOUT
+            ) as resp:
+                if resp.status == 401:
+                    raise GoCoaxAuthError(f"{self._base}: Basic Auth abgelehnt")
+                resp.raise_for_status()
+                for morsel in resp.cookies.values():
+                    if morsel.key == "csrf_token":
+                        self._csrf = morsel.value
+                        self._token_page = "/"
+                text = await resp.text(errors="replace")
+        match = _TITLE_RE.search(text)
+        return match.group(1).strip() if match else None
 
     # -- Benannte Lesezugriffe -------------------------------------------------
 

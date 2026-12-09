@@ -52,9 +52,10 @@ from .api.decode import (
     normalize_mac,
     soc_version,
     u64,
+    vendor_from_title,
 )
 from .api.fmr import compute_phy_rates
-from .const import DOMAIN
+from .const import CONF_VENDOR_OVERRIDES, DEFAULT_VENDOR, DOMAIN
 from .models import AdapterInfo, LocalStats, MocaNetwork, MocaNode
 
 _LOGGER = logging.getLogger(__name__)
@@ -113,6 +114,8 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
         # z. B. 0x307 gar nicht, und jede Ablehnung kostet einen Token-Refresh,
         # der offene Web-UI-Sitzungen am Adapter abmeldet.
         self._unsupported: set[tuple[str, str]] = set()
+        # (Hersteller, Modell) je MAC, wie das Web-UI des Adapters sie nennt.
+        self._web_vendor: dict[str, tuple[str, str]] = {}
 
     @property
     def network_id(self) -> str:
@@ -143,9 +146,28 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
                     "MAC von %s beim Setup nicht lesbar: %s", client.host, err
                 )
                 continue
-            self._host_macs[client.host] = normalize_mac(
-                mac_from_words(words[0], words[1])
+            mac = normalize_mac(mac_from_words(words[0], words[1]))
+            self._host_macs[client.host] = mac
+            # Marke aus dem Web-UI: nur ein Komfortwert, ein Fehler hier darf
+            # das Setup nicht aufhalten.
+            try:
+                vendor = vendor_from_title(await client.async_page_title())
+            except (GoCoaxError, ClientError, TimeoutError) as err:
+                _LOGGER.debug("Seitentitel von %s nicht lesbar: %s", client.host, err)
+                vendor = None
+            if vendor is not None:
+                self._web_vendor[mac] = vendor
+
+    def vendor_for(self, mac: str) -> tuple[str, str]:
+        """(Hersteller, Modell): Nutzerangabe > Web-UI > Chip."""
+        override = self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {}).get(mac)
+        if override and (override.get("manufacturer") or override.get("model")):
+            default = self._web_vendor.get(mac, DEFAULT_VENDOR)
+            return (
+                override.get("manufacturer") or default[0],
+                override.get("model") or default[1],
             )
+        return self._web_vendor.get(mac, DEFAULT_VENDOR)
 
     def _ordered_clients(self) -> list[GoCoaxClient]:
         """Zuletzt erfolgreicher Host zuerst."""

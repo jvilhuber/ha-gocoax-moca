@@ -33,6 +33,7 @@ from .const import (
     CHIP_ID_MXL371X,
     CONF_PEERS,
     CONF_SCAN_INTERVAL,
+    CONF_VENDOR_OVERRIDES,
     DEFAULT_PASSWORD,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_USERNAME,
@@ -368,7 +369,7 @@ class GoCoaxConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class GoCoaxOptionsFlow(OptionsFlow):
-    """Poll-Intervall und die IPs der weiteren Adapter.
+    """Poll-Intervall, IPs der weiteren Adapter und Hersteller/Modell je Adapter.
 
     Die Peer-IPs gehoeren hierher und nicht nur in den Einrichtungsdialog: wer
     sie dort leer laesst -- was ausdruecklich erlaubt ist -- soll sie spaeter
@@ -376,6 +377,67 @@ class GoCoaxOptionsFlow(OptionsFlow):
     """
 
     async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="init", menu_options=["settings", "vendors"])
+
+    async def async_step_vendors(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Hersteller/Modell je Adapter, fuer Marken, deren Web-UI nichts verraet.
+
+        Leere Felder heissen: automatisch (Web-UI, sonst der Chip).
+        """
+        fields = self._vendor_fields()
+        if user_input is not None:
+            overrides: dict[str, dict[str, str]] = {}
+            for key, (mac, attr) in fields.items():
+                value = (user_input.get(key) or "").strip()
+                if value:
+                    overrides.setdefault(mac, {})[attr] = value
+            # Die Optionen werden als Ganzes ersetzt -- das Intervall mitnehmen.
+            return self.async_create_entry(
+                data={**self.config_entry.options, CONF_VENDOR_OVERRIDES: overrides}
+            )
+
+        current = self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {})
+        schema = {
+            vol.Optional(
+                key,
+                description={"suggested_value": current.get(mac, {}).get(attr, "")},
+            ): str
+            for key, (mac, attr) in fields.items()
+        }
+        return self.async_show_form(step_id="vendors", data_schema=vol.Schema(schema))
+
+    def _vendor_fields(self) -> dict[str, tuple[str, str]]:
+        """Formularfeld -> (MAC, "manufacturer"|"model") fuer jeden bekannten Adapter.
+
+        Die Feldnamen tragen den Geraetenamen, damit man im Dialog sieht, welcher
+        Adapter gemeint ist -- uebersetzen lassen sie sich so nicht.
+        """
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        macs = set(self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {}))
+        if coordinator is not None and coordinator.data is not None:
+            macs |= set(coordinator.data.nodes)
+        registry = async_get_device_registry(self.hass)
+        fields: dict[str, tuple[str, str]] = {}
+        for mac in sorted(macs):
+            pretty = format_mac(mac)
+            identifier = (DOMAIN, mac)
+            if hasattr(registry, "async_get_device_by_identifier"):
+                device = registry.async_get_device_by_identifier(
+                    identifier, self.config_entry.entry_id
+                )
+            else:
+                device = registry.async_get_device(identifiers={identifier})
+            name = (device.name_by_user or device.name) if device else None
+            label = f"{name} ({pretty})" if name else pretty
+            fields[f"{label}: Hersteller / make"] = (mac, "manufacturer")
+            fields[f"{label}: Modell / model"] = (mac, "model")
+        return fields
+
+    async def async_step_settings(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         peers = self._known_peers()
@@ -415,7 +477,10 @@ class GoCoaxOptionsFlow(OptionsFlow):
                     data={**self.config_entry.data, CONF_PEERS: configured},
                 )
                 return self.async_create_entry(
-                    data={CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL]}
+                    data={
+                        **self.config_entry.options,
+                        CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+                    }
                 )
 
         current_interval = self.config_entry.options.get(
@@ -432,7 +497,7 @@ class GoCoaxOptionsFlow(OptionsFlow):
             schema[vol.Optional(mac, default=known_hosts.get(mac, ""))] = str
 
         return self.async_show_form(
-            step_id="init", data_schema=vol.Schema(schema), errors=errors
+            step_id="settings", data_schema=vol.Schema(schema), errors=errors
         )
 
     def _known_peers(self) -> list[str]:

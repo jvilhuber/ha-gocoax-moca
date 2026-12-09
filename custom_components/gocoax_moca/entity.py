@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, vendor_for_mac
+from .const import DOMAIN
 from .coordinator import GoCoaxCoordinator
 from .models import MocaNode
 
@@ -40,7 +40,7 @@ class GoCoaxNodeEntity(CoordinatorEntity[GoCoaxCoordinator]):
         self._mac = mac
         self._attr_unique_id = f"{mac}_{key}"
         node = coordinator.data.nodes[mac]
-        manufacturer, model = vendor_for_mac(mac)
+        manufacturer, model = coordinator.vendor_for(mac)
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, mac)},
             connections={(CONNECTION_NETWORK_MAC, node.mac_pretty)},

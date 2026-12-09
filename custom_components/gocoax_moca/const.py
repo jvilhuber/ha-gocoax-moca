@@ -20,16 +20,10 @@ CONF_SCAN_INTERVAL: Final = "scan_interval"
 # Warnung wert -- die Feldindizes sind nur fuer diese Familie belegt.
 CHIP_ID_MXL371X: Final = 0x16
 
-# Hersteller/Modell je MAC-Praefix (OUI), aus den Adaptern im eigenen Netz
-# abgelesen -- keine offizielle Herstellerliste. Unbekannte Praefixe bleiben
-# beim generischen Eintrag.
-VENDOR_BY_OUI: Final[dict[str, tuple[str, str]]] = {
-    "181454": ("Symarix", "TMU31"),
-    "fcd2b6": ("Kiwee Broadband", "MoCA 2.5 adapter (2x 2.5GbE)"),
-}
-DEFAULT_VENDOR: Final[tuple[str, str]] = ("GoCoax", "MXL371x")
+# Hersteller/Modell, wenn weder das Web-UI noch der Nutzer etwas liefert: der
+# Chip, den alle bekannten Adapter gemeinsam haben.
+DEFAULT_VENDOR: Final[tuple[str, str]] = ("MaxLinear", "MXL371x")
 
-
-def vendor_for_mac(mac: str) -> tuple[str, str]:
-    """(Hersteller, Modell) fuer eine normalisierte MAC ohne Trennzeichen."""
-    return VENDOR_BY_OUI.get(mac[:6].lower(), DEFAULT_VENDOR)
+# Optionen: vom Nutzer gesetzte Angaben je Adapter,
+# {mac: {"manufacturer": str, "model": str}}.
+CONF_VENDOR_OVERRIDES: Final = "vendor_overrides"

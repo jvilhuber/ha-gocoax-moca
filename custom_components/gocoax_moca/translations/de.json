@@ -54,11 +54,22 @@
   "options": {
     "step": {
       "init": {
+        "title": "Optionen",
+        "menu_options": {
+          "settings": "Einstellungen",
+          "vendors": "Hersteller/Modell der Adapter"
+        }
+      },
+      "settings": {
         "data": {
           "scan_interval": "Abfrageintervall (Sekunden)"
         },
         "title": "Optionen",
         "description": "Die Peer-IPs sind optional. Ohne IP wird der Knoten trotzdem angezeigt, nur ohne seine Ethernet-Zähler."
+      },
+      "vendors": {
+        "title": "Hersteller/Modell der Adapter",
+        "description": "Leere Felder = automatisch (Web-UI des Adapters, sonst der MaxLinear-Chip). Gedacht für Marken, deren Web-UI ihren Namen nicht nennt, z. B. Kiwee."
       }
     },
     "error": {

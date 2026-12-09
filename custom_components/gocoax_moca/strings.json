@@ -54,11 +54,22 @@
   "options": {
     "step": {
       "init": {
+        "title": "Options",
+        "menu_options": {
+          "settings": "Settings",
+          "vendors": "Adapter make/model"
+        }
+      },
+      "settings": {
         "data": {
           "scan_interval": "Polling interval (seconds)"
         },
         "title": "Options",
         "description": "Peer IPs are optional. Without one, the node is still shown, just without its Ethernet counters."
+      },
+      "vendors": {
+        "title": "Adapter make/model",
+        "description": "Leave a field empty to use automatic detection (adapter web interface, otherwise the MaxLinear chip). Useful for brands whose web interface does not name them, e.g. Kiwee."
       }
     },
     "error": {

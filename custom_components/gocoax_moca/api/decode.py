@@ -24,6 +24,21 @@ ETH_SPEED_MBIT = {0: 10, 1: 100, 2: 1000, 4: 2500}
 
 PRIVACY_ENABLED_BIT = 0x80
 
+# Marken, die ihr Web-UI im <title> nennen ("SYMARIX TMU31"). Das generische
+# MaxLinear-Referenz-UI (z. B. Kiwee) heisst nur "Moca Setup" und verraet nichts.
+TITLE_BRANDS = {"SYMARIX": "Symarix"}
+
+
+def vendor_from_title(title: str | None) -> tuple[str, str] | None:
+    """(Hersteller, Modell) aus dem Seitentitel des Web-UI, falls erkennbar."""
+    if not title:
+        return None
+    brand, _, model = title.strip().partition(" ")
+    name = TITLE_BRANDS.get(brand.upper())
+    if name is None or not model.strip():
+        return None
+    return name, model.strip()
+
 # Bandmaske 0x1009: Bit i = BAND_NAMES[i] (Reihenfolge aus dem Kiwee-Web-UI;
 # auf TMU 31 nicht gegengeprueft).
 BAND_NAMES = ("D-Ext", "D-Low", "D-High", "E", "F-SAT", "F-CBL", "H", "Custom")
