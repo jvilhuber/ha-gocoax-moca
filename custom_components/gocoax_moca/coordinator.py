@@ -158,6 +158,10 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
             if vendor is not None:
                 self._web_vendor[mac] = vendor
 
+    def auto_vendor(self, mac: str) -> tuple[str, str]:
+        """(Hersteller, Modell) ohne Nutzerangabe: Web-UI, sonst der Chip."""
+        return self._web_vendor.get(mac, DEFAULT_VENDOR)
+
     def vendor_for(self, mac: str) -> tuple[str, str]:
         """(Hersteller, Modell): Nutzerangabe > Web-UI > Chip."""
         override = self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {}).get(mac)

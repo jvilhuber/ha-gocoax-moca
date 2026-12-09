@@ -69,7 +69,121 @@
       },
       "vendors": {
         "title": "Hersteller/Modell der Adapter",
-        "description": "Leere Felder = automatisch (Web-UI des Adapters, sonst der MaxLinear-Chip). Gedacht für Marken, deren Web-UI ihren Namen nicht nennt, z. B. Kiwee."
+        "description": "Vorausgefüllt mit den aktuell verwendeten Angaben. Automatisch erkannte Werte (aus dem Web-UI des Adapters, sonst der MaxLinear-Chip) werden nur gespeichert, wenn du sie änderst; ein geleertes Feld schaltet zurück auf automatisch. Gedacht für Marken, deren Web-UI ihren Namen nicht nennt, z. B. Kiwee.",
+        "sections": {
+          "adapter_0": {
+            "name": "{adapter_0}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_1": {
+            "name": "{adapter_1}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_2": {
+            "name": "{adapter_2}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_3": {
+            "name": "{adapter_3}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_4": {
+            "name": "{adapter_4}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_5": {
+            "name": "{adapter_5}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_6": {
+            "name": "{adapter_6}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_7": {
+            "name": "{adapter_7}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_8": {
+            "name": "{adapter_8}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_9": {
+            "name": "{adapter_9}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_10": {
+            "name": "{adapter_10}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_11": {
+            "name": "{adapter_11}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_12": {
+            "name": "{adapter_12}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_13": {
+            "name": "{adapter_13}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_14": {
+            "name": "{adapter_14}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          },
+          "adapter_15": {
+            "name": "{adapter_15}",
+            "data": {
+              "manufacturer": "Hersteller",
+              "model": "Modell"
+            }
+          }
+        }
       }
     },
     "error": {

@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
@@ -35,6 +36,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_VENDOR_OVERRIDES,
     DEFAULT_PASSWORD,
+    DEFAULT_VENDOR,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_USERNAME,
     DOMAIN,
@@ -44,6 +46,10 @@ from .const import (
 from .coordinator import GoCoaxConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+# So viele Adapter-Abschnitte hat der Dialog "Hersteller/Modell" (MoCA: max. 16
+# Knoten); fuer jeden gibt es einen Eintrag in strings.json.
+MAX_VENDOR_SECTIONS = 16
 
 USER_SCHEMA = vol.Schema(
     {
@@ -376,6 +382,9 @@ class GoCoaxOptionsFlow(OptionsFlow):
     nachtragen koennen, ohne die Integration neu anzulegen.
     """
 
+    # Abschnitt -> MAC des zuletzt angezeigten Hersteller/Modell-Formulars.
+    _vendor_sections: dict[str, str] = {}
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -386,44 +395,89 @@ class GoCoaxOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Hersteller/Modell je Adapter, fuer Marken, deren Web-UI nichts verraet.
 
+        Ein Abschnitt je Adapter (adapter_0 ... adapter_15, MoCA erlaubt hoechstens
+        16 Knoten); dessen Titel kommt per Platzhalter aus dem Geraetenamen.
         Leere Felder heissen: automatisch (Web-UI, sonst der Chip).
         """
-        fields = self._vendor_fields()
+        coordinator = getattr(self.config_entry, "runtime_data", None)
         if user_input is not None:
             overrides: dict[str, dict[str, str]] = {}
-            for key, (mac, attr) in fields.items():
-                value = (user_input.get(key) or "").strip()
-                if value:
-                    overrides.setdefault(mac, {})[attr] = value
+            for key, mac in self._vendor_sections.items():
+                values = user_input.get(key) or {}
+                auto = dict(zip(("manufacturer", "model"), self._auto_vendor(mac)))
+                for attr in ("manufacturer", "model"):
+                    value = (values.get(attr) or "").strip()
+                    # Nur Abweichungen von der Automatik speichern: wer den
+                    # vorausgefuellten Wert stehen laesst, friert ihn nicht ein.
+                    if value and value != auto[attr]:
+                        overrides.setdefault(mac, {})[attr] = value
             # Die Optionen werden als Ganzes ersetzt -- das Intervall mitnehmen.
             return self.async_create_entry(
                 data={**self.config_entry.options, CONF_VENDOR_OVERRIDES: overrides}
             )
 
-        current = self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {})
-        schema = {
-            vol.Optional(
-                key,
-                description={"suggested_value": current.get(mac, {}).get(attr, "")},
-            ): str
-            for key, (mac, attr) in fields.items()
+        adapters = self._vendor_adapters()
+        # Beim Absenden genau diese Zuordnung verwenden, auch wenn sich das Netz
+        # inzwischen geaendert hat.
+        self._vendor_sections = {
+            f"adapter_{i}": mac for i, (mac, _) in enumerate(adapters)
         }
-        return self.async_show_form(step_id="vendors", data_schema=vol.Schema(schema))
+        schema: dict[Any, Any] = {}
+        placeholders: dict[str, str] = {}
+        for i, (mac, label) in enumerate(adapters):
+            key = f"adapter_{i}"
+            placeholders[key] = label
+            # Vorausgefuellt mit dem, was gerade gilt (Nutzerangabe > Web-UI > Chip).
+            if coordinator is not None:
+                manufacturer, model = coordinator.vendor_for(mac)
+            else:
+                manufacturer, model = self._auto_vendor(mac)
+            values = {"manufacturer": manufacturer, "model": model}
+            schema[vol.Required(key)] = section(
+                vol.Schema(
+                    {
+                        vol.Optional(
+                            "manufacturer",
+                            description={
+                                "suggested_value": values.get("manufacturer", "")
+                            },
+                        ): str,
+                        vol.Optional(
+                            "model",
+                            description={"suggested_value": values.get("model", "")},
+                        ): str,
+                    }
+                ),
+                {"collapsed": False},
+            )
+        return self.async_show_form(
+            step_id="vendors",
+            data_schema=vol.Schema(schema),
+            description_placeholders=placeholders,
+        )
 
-    def _vendor_fields(self) -> dict[str, tuple[str, str]]:
-        """Formularfeld -> (MAC, "manufacturer"|"model") fuer jeden bekannten Adapter.
+    def _auto_vendor(self, mac: str) -> tuple[str, str]:
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        if coordinator is None:
+            return DEFAULT_VENDOR
+        return coordinator.auto_vendor(mac)
 
-        Die Feldnamen tragen den Geraetenamen, damit man im Dialog sieht, welcher
-        Adapter gemeint ist -- uebersetzen lassen sie sich so nicht.
+    def _vendor_adapters(self) -> list[tuple[str, str]]:
+        """(MAC, Anzeigename) der Adapter im Netz, danach solche mit Angaben.
+
+        Hoechstens MAX_VENDOR_SECTIONS -- so viele Abschnitte sind uebersetzt.
         """
         coordinator = getattr(self.config_entry, "runtime_data", None)
-        macs = set(self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {}))
+        in_network: list[str] = []
         if coordinator is not None and coordinator.data is not None:
-            macs |= set(coordinator.data.nodes)
+            in_network = sorted(coordinator.data.nodes)
+        others = sorted(
+            set(self.config_entry.options.get(CONF_VENDOR_OVERRIDES, {}))
+            - set(in_network)
+        )
         registry = async_get_device_registry(self.hass)
-        fields: dict[str, tuple[str, str]] = {}
-        for mac in sorted(macs):
-            pretty = format_mac(mac)
+        adapters: list[tuple[str, str]] = []
+        for mac in (in_network + others)[:MAX_VENDOR_SECTIONS]:
             identifier = (DOMAIN, mac)
             if hasattr(registry, "async_get_device_by_identifier"):
                 device = registry.async_get_device_by_identifier(
@@ -432,10 +486,9 @@ class GoCoaxOptionsFlow(OptionsFlow):
             else:
                 device = registry.async_get_device(identifiers={identifier})
             name = (device.name_by_user or device.name) if device else None
-            label = f"{name} ({pretty})" if name else pretty
-            fields[f"{label}: Hersteller / make"] = (mac, "manufacturer")
-            fields[f"{label}: Modell / model"] = (mac, "model")
-        return fields
+            pretty = format_mac(mac)
+            adapters.append((mac, f"{name} ({pretty})" if name else pretty))
+        return adapters
 
     async def async_step_settings(
         self, user_input: dict[str, Any] | None = None

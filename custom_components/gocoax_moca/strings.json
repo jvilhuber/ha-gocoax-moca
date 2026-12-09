@@ -69,7 +69,121 @@
       },
       "vendors": {
         "title": "Adapter make/model",
-        "description": "Leave a field empty to use automatic detection (adapter web interface, otherwise the MaxLinear chip). Useful for brands whose web interface does not name them, e.g. Kiwee."
+        "description": "Prefilled with what is currently used. Values detected automatically (from the adapter web interface, otherwise the MaxLinear chip) are only stored if you change them; clear a field to go back to automatic. Useful for brands whose web interface does not name them, e.g. Kiwee.",
+        "sections": {
+          "adapter_0": {
+            "name": "{adapter_0}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_1": {
+            "name": "{adapter_1}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_2": {
+            "name": "{adapter_2}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_3": {
+            "name": "{adapter_3}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_4": {
+            "name": "{adapter_4}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_5": {
+            "name": "{adapter_5}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_6": {
+            "name": "{adapter_6}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_7": {
+            "name": "{adapter_7}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_8": {
+            "name": "{adapter_8}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_9": {
+            "name": "{adapter_9}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_10": {
+            "name": "{adapter_10}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_11": {
+            "name": "{adapter_11}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_12": {
+            "name": "{adapter_12}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_13": {
+            "name": "{adapter_13}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_14": {
+            "name": "{adapter_14}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          },
+          "adapter_15": {
+            "name": "{adapter_15}",
+            "data": {
+              "manufacturer": "Make",
+              "model": "Model"
+            }
+          }
+        }
       }
     },
     "error": {
