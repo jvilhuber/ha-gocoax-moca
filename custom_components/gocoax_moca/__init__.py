@@ -54,6 +54,24 @@ async def async_unload_entry(hass: HomeAssistant, entry: GoCoaxConfigEntry) -> b
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: GoCoaxConfigEntry, device: dr.DeviceEntry
+) -> bool:
+    """Erlaubt das Loeschen eines Adapters, der nicht mehr im Netz ist.
+
+    Abgelehnt werden das Netz-Device, Adapter, die gerade im MoCA-Netz sichtbar
+    sind (sie wuerden beim naechsten Poll sofort wieder angelegt), und Adapter,
+    die als Host/Peer konfiguriert sind (die fragt der Coordinator weiter ab).
+    """
+    coordinator = entry.runtime_data
+    macs = {ident for domain, ident in device.identifiers if domain == DOMAIN}
+    if not macs or coordinator.network_id in macs:
+        return False
+    if macs & set(coordinator.data.nodes):
+        return False
+    return not macs & set(coordinator.host_macs.values())
+
+
 async def _async_reload_entry(hass: HomeAssistant, entry: GoCoaxConfigEntry) -> None:
     """Optionsaenderung (Poll-Intervall, Peer-Hosts) -> Reload."""
     await hass.config_entries.async_reload(entry.entry_id)
