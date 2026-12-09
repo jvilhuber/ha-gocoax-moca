@@ -2,15 +2,54 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
+    BinarySensorEntityDescription,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import GoCoaxConfigEntry, GoCoaxCoordinator
 from .entity import GoCoaxNetworkEntity, GoCoaxNodeEntity
+from .models import AdapterInfo
+
+
+@dataclass(frozen=True, kw_only=True)
+class GoCoaxInfoBinarySensorDescription(BinarySensorEntityDescription):
+    """Binaerwert aus AdapterInfo -- nur fuer Adapter mit bekannter IP."""
+
+    value_fn: Callable[[AdapterInfo], bool | None]
+
+
+INFO_BINARY_SENSORS: tuple[GoCoaxInfoBinarySensorDescription, ...] = (
+    GoCoaxInfoBinarySensorDescription(
+        key="eth_link",
+        translation_key="eth_link",
+        entity_registry_enabled_default=False,
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        value_fn=lambda info: info.eth_link,
+    ),
+    GoCoaxInfoBinarySensorDescription(
+        key="eth_full_duplex",
+        translation_key="eth_full_duplex",
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda info: info.eth_full_duplex,
+    ),
+    # MoCA-Verschluesselung auf dem Koax. Bewusst nur der Schalter (0x1059),
+    # nie das Passwort (0x1050), das der Adapter im Klartext liefern wuerde.
+    GoCoaxInfoBinarySensorDescription(
+        key="privacy",
+        translation_key="privacy",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda info: info.privacy,
+    ),
+)
 
 
 async def async_setup_entry(
@@ -29,7 +68,16 @@ async def async_setup_entry(
         if not new:
             return
         known.update(new)
-        async_add_entities(GoCoaxNodeOnlineSensor(coordinator, mac) for mac in new)
+        entities: list[BinarySensorEntity] = [
+            GoCoaxNodeOnlineSensor(coordinator, mac) for mac in new
+        ]
+        entities += [
+            GoCoaxInfoBinarySensor(coordinator, mac, description)
+            for mac in new
+            if mac in coordinator.host_macs.values()
+            for description in INFO_BINARY_SENSORS
+        ]
+        async_add_entities(entities)
 
     _add_new_nodes()
     entry.async_on_unload(coordinator.async_add_listener(_add_new_nodes))
@@ -71,3 +119,35 @@ class GoCoaxNodeOnlineSensor(GoCoaxNodeEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self._mac in self.coordinator.data.nodes
+
+
+class GoCoaxInfoBinarySensor(GoCoaxNodeEntity, BinarySensorEntity):
+    """Binaerwert aus den lokal gelesenen Adapterdaten."""
+
+    entity_description: GoCoaxInfoBinarySensorDescription
+
+    def __init__(
+        self,
+        coordinator: GoCoaxCoordinator,
+        mac: str,
+        description: GoCoaxInfoBinarySensorDescription,
+    ) -> None:
+        super().__init__(coordinator, mac, description.key)
+        self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        node = self.node
+        return (
+            super().available
+            and node is not None
+            and node.info is not None
+            and self.entity_description.value_fn(node.info) is not None
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        node = self.node
+        if node is None or node.info is None:
+            return None
+        return self.entity_description.value_fn(node.info)

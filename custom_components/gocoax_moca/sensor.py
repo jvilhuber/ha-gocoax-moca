@@ -37,6 +37,9 @@ class GoCoaxNodeSensorDescription(SensorEntityDescription):
     value_fn: Callable[[MocaNode], StateType]
     # Wert stammt aus einem nur lokal lesbaren Register (0x14).
     needs_local: bool = False
+    # Wert stammt aus AdapterInfo (0x307, 0x302, 0x15, 0x217, 0x20b, 0x210,
+    # 0x211) -- ebenfalls nur vom Adapter selbst lesbar.
+    needs_info: bool = False
 
 
 NETWORK_SENSORS: tuple[GoCoaxNetworkSensorDescription, ...] = (
@@ -69,6 +72,26 @@ NETWORK_SENSORS: tuple[GoCoaxNetworkSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         value_fn=lambda net: net.beacon_channel,
+    ),
+    GoCoaxNetworkSensorDescription(
+        key="primary_channel",
+        translation_key="primary_channel",
+        entity_registry_enabled_default=False,
+        device_class=SensorDeviceClass.FREQUENCY,
+        native_unit_of_measurement=UnitOfFrequency.MEGAHERTZ,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda net: net.primary_channel,
+    ),
+    GoCoaxNetworkSensorDescription(
+        key="secondary_channel",
+        translation_key="secondary_channel",
+        entity_registry_enabled_default=False,
+        device_class=SensorDeviceClass.FREQUENCY,
+        native_unit_of_measurement=UnitOfFrequency.MEGAHERTZ,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda net: net.secondary_channel,
     ),
     GoCoaxNetworkSensorDescription(
         key="first_channel",
@@ -136,6 +159,79 @@ NODE_SENSORS: tuple[GoCoaxNodeSensorDescription, ...] = (
     _counter("rx_dropped", lambda n: n.local.rx_dropped, enabled=True),
     _counter("tx_good", lambda n: n.local.tx_good, enabled=False),
     _counter("rx_good", lambda n: n.local.rx_good, enabled=False),
+    # Ethernet-Seite des Adapters: ein auf 100 Mbit/s gefallener Link zeigt ein
+    # Kabel- oder Portproblem an, das die MoCA-Raten nicht sehen.
+    GoCoaxNodeSensorDescription(
+        key="eth_speed",
+        translation_key="eth_speed",
+        entity_registry_enabled_default=False,
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=MBIT,
+        suggested_display_precision=0,
+        needs_info=True,
+        value_fn=lambda node: node.info.eth_speed if node.info else None,
+    ),
+    GoCoaxNodeSensorDescription(
+        key="fw_active",
+        translation_key="fw_active",
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: node.info.fw_active if node.info else None,
+    ),
+    GoCoaxNodeSensorDescription(
+        key="fw_backup",
+        translation_key="fw_backup",
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: node.info.fw_backup if node.info else None,
+    ),
+    GoCoaxNodeSensorDescription(
+        key="soc_version",
+        translation_key="soc_version",
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: node.info.soc_version if node.info else None,
+    ),
+    GoCoaxNodeSensorDescription(
+        key="ip_mode",
+        translation_key="ip_mode",
+        entity_registry_enabled_default=False,
+        device_class=SensorDeviceClass.ENUM,
+        options=["dhcp", "static"],
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: (
+            None
+            if node.info is None or node.info.dhcp is None
+            else "dhcp" if node.info.dhcp else "static"
+        ),
+    ),
+    GoCoaxNodeSensorDescription(
+        key="ip_address",
+        translation_key="ip_address",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: node.info.ip_address if node.info else None,
+    ),
+    GoCoaxNodeSensorDescription(
+        key="netmask",
+        translation_key="netmask",
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: node.info.netmask if node.info else None,
+    ),
+    GoCoaxNodeSensorDescription(
+        key="gateway",
+        translation_key="gateway",
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        needs_info=True,
+        value_fn=lambda node: node.info.gateway if node.info else None,
+    ),
 )
 
 
@@ -147,6 +243,7 @@ async def async_setup_entry(
     """Legt die Sensoren an und ergaenzt sie, wenn spaeter Knoten dazukommen."""
     coordinator = entry.runtime_data
     known: set[str] = set()
+    known_pairs: set[tuple[str, str]] = set()
 
     async_add_entities(
         GoCoaxNetworkSensor(coordinator, description)
@@ -161,16 +258,26 @@ async def async_setup_entry(
         known.update(new)
         entities: list[SensorEntity] = []
         for mac in new:
+            # AdapterInfo gibt es nur fuer Adapter mit konfigurierter IP --
+            # fuer die anderen waeren diese Sensoren dauerhaft unavailable.
+            has_ip = mac in coordinator.host_macs.values()
             entities += [
                 GoCoaxNodeSensor(coordinator, mac, description)
                 for description in NODE_SENSORS
+                if has_ip or not description.needs_info
             ]
-            entities += [
-                GoCoaxPhyRateSensor(coordinator, mac, peer, vlper=vlper)
-                for peer in coordinator.data.nodes
-                if peer != mac
-                for vlper in (False, True)
-            ]
+        # PHY-Raten fuer jedes noch unbekannte Paar -- in BEIDE Richtungen.
+        # Nur "neuer Knoten -> alle" anzulegen liesse die Raten der bestehenden
+        # Knoten zum neuen bis zum naechsten Reload fehlen.
+        for src in coordinator.data.nodes:
+            for dst in coordinator.data.nodes:
+                if src == dst or (src, dst) in known_pairs:
+                    continue
+                known_pairs.add((src, dst))
+                entities += [
+                    GoCoaxPhyRateSensor(coordinator, src, dst, vlper=vlper)
+                    for vlper in (False, True)
+                ]
         async_add_entities(entities)
 
     _add_new_nodes()
@@ -211,9 +318,16 @@ class GoCoaxNodeSensor(GoCoaxNodeEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
+        node = self.node
         if self.entity_description.needs_local:
-            node = self.node
             return super().available and node is not None and node.local is not None
+        if self.entity_description.needs_info:
+            return (
+                super().available
+                and node is not None
+                and node.info is not None
+                and self.entity_description.value_fn(node) is not None
+            )
         return super().available
 
     @property

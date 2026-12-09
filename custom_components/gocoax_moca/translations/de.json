@@ -43,7 +43,12 @@
       "already_configured": "Dieser Adapter ist bereits eingerichtet",
       "already_configured_network": "Dieses MoCA-Netz ist bereits über einen anderen Adapter eingerichtet",
       "reauth_successful": "Erneute Anmeldung erfolgreich",
-      "reconfigure_successful": "Neukonfiguration erfolgreich"
+      "reconfigure_successful": "Neukonfiguration erfolgreich",
+      "ip_updated": "IP-Adresse des MoCA-Adapters aktualisiert",
+      "not_moca_node": "Dieses Gerät gehört zu keinem eingerichteten MoCA-Netz",
+      "cannot_connect": "Verbindung fehlgeschlagen",
+      "invalid_auth": "Der Adapter lehnt die Zugangsdaten des bestehenden Eintrags ab",
+      "wrong_device": "Diese Adresse gehört zu einem anderen Adapter als erwartet"
     }
   },
   "options": {
@@ -69,6 +74,15 @@
       },
       "node_online": {
         "name": "Online"
+      },
+      "eth_link": {
+        "name": "Ethernet-Link"
+      },
+      "eth_full_duplex": {
+        "name": "Ethernet Vollduplex"
+      },
+      "privacy": {
+        "name": "MoCA-Verschlüsselung"
       }
     },
     "sensor": {
@@ -125,6 +139,40 @@
       },
       "rx_dropped": {
         "name": "Ethernet Rx verworfen"
+      },
+      "primary_channel": {
+        "name": "Primärkanal"
+      },
+      "secondary_channel": {
+        "name": "Sekundärkanal"
+      },
+      "eth_speed": {
+        "name": "Ethernet-Geschwindigkeit"
+      },
+      "fw_active": {
+        "name": "Firmware"
+      },
+      "fw_backup": {
+        "name": "Firmware (Backup)"
+      },
+      "soc_version": {
+        "name": "SoC-Version"
+      },
+      "ip_mode": {
+        "name": "IP-Modus",
+        "state": {
+          "dhcp": "DHCP",
+          "static": "Statisch"
+        }
+      },
+      "ip_address": {
+        "name": "IP-Adresse"
+      },
+      "netmask": {
+        "name": "Netzmaske"
+      },
+      "gateway": {
+        "name": "Gateway"
       }
     }
   }

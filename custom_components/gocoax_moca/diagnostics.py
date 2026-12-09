@@ -29,6 +29,8 @@ async def async_get_config_entry_diagnostics(
             "node_mask": hex(network.node_mask),
             "nc_mac": network.nc_mac,
             "beacon_channel": network.beacon_channel,
+            "primary_channel": network.primary_channel,
+            "secondary_channel": network.secondary_channel,
             "first_channel": network.first_channel,
             "num_channels": network.num_channels,
             "lof": network.lof,
@@ -41,6 +43,7 @@ async def async_get_config_entry_diagnostics(
                 "gcd": node.gcd,
                 "is_nc": node.is_nc,
                 "local": None if node.local is None else asdict(node.local),
+                "info": None if node.info is None else asdict(node.info),
             }
             for mac, node in network.nodes.items()
         },

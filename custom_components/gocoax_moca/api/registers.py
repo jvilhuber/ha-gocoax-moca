@@ -5,7 +5,11 @@ Reboot-Aufruf (/ms/1/0xb00, /ms/1/0xb01). Der Client kennt keinen frei
 waehlbaren Pfad, sondern nur die Schluessel aus dieser Tabelle -- damit kann
 keine spaetere Aenderung versehentlich schreibend zugreifen.
 
-Alle Eintraege sind am Geraet verifiziert und stammen aus dem Web-UI.
+Alle Eintraege stammen aus dem Web-UI. eth_phy, fw_versions, privacy_cfg, dhcp,
+netmask und gateway sind nur auf einem Symarix TMU 31 verifiziert.
+
+Nie aufnehmen: 0x1050/0x1400 (MoCA-Privacy-Passwort) und 0x20e
+(Admin-Passwort) -- die liefert die Firmware im Klartext bzw. als Hash.
 """
 
 from __future__ import annotations
@@ -24,5 +28,11 @@ READ_REGISTERS = MappingProxyType(
         "own_mac": "/ms/1/0x103/GET",
         "own_ip": "/ms/1/0x20b/GET",
         "chip_id": "/ms/1/0x303/GET",
+        "eth_phy": "/ms/1/0x307/GET",  # Ethernet-PHY: Link, Speed-Code, Duplex
+        "fw_versions": "/ms/1/0x302/GET",  # Firmware aktiv / Backup
+        "privacy_cfg": "/ms/0/0x1059/GET",  # Bit 7: MoCA Privacy an
+        "dhcp": "/ms/1/0x217/GET",  # 1 = DHCP-Client an
+        "netmask": "/ms/1/0x210/GET",
+        "gateway": "/ms/1/0x211/GET",
     }
 )

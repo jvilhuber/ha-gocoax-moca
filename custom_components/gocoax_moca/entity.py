@@ -47,6 +47,10 @@ class GoCoaxNodeEntity(CoordinatorEntity[GoCoaxCoordinator]):
             manufacturer="GoCoax",
             model="MXL371x",
         )
+        # Firmware aus dem lokalen Read, sofern dieser Adapter eine IP hat; der
+        # Coordinator zieht sie nach einem Update nach (_sync_device_versions).
+        if node.info is not None and node.info.fw_active:
+            self._attr_device_info["sw_version"] = node.info.fw_active
         # Nur setzen, wenn die ID bekannt ist: ein None-Wert wuerde als
         # "kein Parent" durchgereicht und das Device waere flach statt
         # fehlerhaft -- aber ein fehlender Key ist der ehrlichere Zustand.

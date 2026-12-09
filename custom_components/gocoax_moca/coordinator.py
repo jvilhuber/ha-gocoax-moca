@@ -8,17 +8,22 @@ netzwerkweit. Nur die Ethernet-Zaehler (0x14) sind pro Adapter verschieden.
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
+from typing import Any
 
 from aiohttp import ClientError
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import SOURCE_DHCP, ConfigEntry
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import discovery_flow
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import GoCoaxAuthError, GoCoaxClient, GoCoaxError
+from .api import GoCoaxAuthError, GoCoaxClient, GoCoaxCsrfError, GoCoaxError
 from .api.decode import (
     FRAME_RX_BAD,
     FRAME_RX_DROPPED,
@@ -26,6 +31,10 @@ from .api.decode import (
     FRAME_TX_BAD,
     FRAME_TX_DROPPED,
     FRAME_TX_GOOD,
+    ETH_DUPLEX,
+    ETH_LINK,
+    ETH_SPEED,
+    ETH_SPEED_MBIT,
     LOCAL_LINK_STATUS,
     LOCAL_NC_ID,
     LOCAL_NET_MOCA_VER,
@@ -33,14 +42,20 @@ from .api.decode import (
     NET_MAC_HI,
     NET_MAC_LO,
     NET_MOCA_VER,
+    PRIVACY_ENABLED_BIT,
+    channels,
+    dotted_version,
+    ipv4,
     mac_from_words,
     moca_version,
     nodes_from_bitmask,
     normalize_mac,
+    soc_version,
     u64,
 )
 from .api.fmr import compute_phy_rates
-from .models import LocalStats, MocaNetwork, MocaNode
+from .const import DOMAIN
+from .models import AdapterInfo, LocalStats, MocaNetwork, MocaNode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +64,13 @@ _LOGGER = logging.getLogger(__name__)
 # 30 minutes observed) while they boot. Giving up on the first 401 left the
 # integration dead until someone reloaded it by hand.
 AUTH_GRACE = timedelta(hours=1)
+
+# Firmware, SoC-Version und DHCP-Modus aendern sich praktisch nie -- die werden
+# nur so oft gelesen statt bei jedem Poll.
+STATIC_INFO_INTERVAL = timedelta(hours=1)
+STATIC_RETRY_INTERVAL = timedelta(minutes=5)
+# Register, die eine Firmware ablehnt, so lange nicht erneut fragen.
+UNSUPPORTED_BACKOFF = timedelta(hours=1)
 
 type GoCoaxConfigEntry = ConfigEntry[GoCoaxCoordinator]
 
@@ -83,6 +105,13 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
         self.network_device_id: str | None = None
         # When the current run of 401s started; None while auth is working.
         self._auth_failing_since: datetime | None = None
+        # Je Host: (Zeitpunkt, {Feld: letzter guter Wert}) fuer AdapterInfo-Felder,
+        # die sich praktisch nie aendern (Firmware, SoC, IP-Konfiguration).
+        self._static_info: dict[str, tuple[datetime, dict[str, Any]]] = {}
+        # MACs, fuer die schon in HAs DHCP-Daten nach einer IP gesucht wurde.
+        self._ip_lookup_done: set[str] = set()
+        # (Host, Register) -> bis wann nicht mehr fragen (Firmware lehnt es ab).
+        self._unsupported: dict[tuple[str, str], datetime] = {}
 
     @property
     def network_id(self) -> str:
@@ -148,7 +177,10 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
 
         self._auth_failing_since = None
 
-        return await self._add_local_stats(network)
+        network = await self._add_local_stats(network)
+        self._sync_device_versions(network)
+        self._lookup_unknown_ips(network)
+        return network
 
     async def _fetch_network(self, client: GoCoaxClient) -> MocaNetwork:
         """Netzwerkweite Register -- gelten unabhaengig vom befragten Adapter."""
@@ -195,6 +227,8 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
         misc = await client.async_misc_phy()
         m25 = await client.async_m25_phy()
         lof = await client.async_lof()
+        beacon = misc[1] if len(misc) > 1 else None
+        primary, secondary = channels(local, beacon)
 
         return MocaNetwork(
             link_up=bool(local[LOCAL_LINK_STATUS]),
@@ -203,7 +237,9 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
             nc_mac=macs.get(nc_id),
             nodes=nodes,
             rates=rates,
-            beacon_channel=misc[1] if len(misc) > 1 else None,
+            beacon_channel=beacon,
+            primary_channel=primary,
+            secondary_channel=secondary,
             first_channel=m25[2] if len(m25) > 2 else None,
             num_channels=m25[3] if len(m25) > 3 else None,
             lof=lof[0] if lof else None,
@@ -227,16 +263,13 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
                 # poll above.
                 _LOGGER.debug("Zaehler von %s nicht lesbar: %s", client.host, err)
                 network.unreachable.add(mac)
+                # Nach einem Neustart (z. B. Firmware-Update) alles frisch lesen.
+                self._static_info.pop(client.host, None)
                 continue
 
-            node = network.nodes[mac]
-            network.nodes[mac] = MocaNode(
-                mac=node.mac,
-                mac_pretty=node.mac_pretty,
-                node_id=node.node_id,
-                moca_version=node.moca_version,
-                gcd=node.gcd,
-                is_nc=node.is_nc,
+            network.nodes[mac] = replace(
+                network.nodes[mac],
+                info=await self._fetch_adapter_info(client),
                 local=LocalStats(
                     tx_good=u64(words, FRAME_TX_GOOD),
                     tx_bad=u64(words, FRAME_TX_BAD),
@@ -247,6 +280,130 @@ class GoCoaxCoordinator(DataUpdateCoordinator[MocaNetwork]):
                 ),
             )
         return network
+
+    async def _fetch_adapter_info(self, client: GoCoaxClient) -> AdapterInfo:
+        """Zustand und Stammdaten dieses Adapters -- jedes Register einzeln.
+
+        Nur auf Symarix TMU 31 verifiziert. Regeln:
+        - Ein Register, das die Firmware ablehnt (400 auch nach Token-Refresh),
+          wird fuer UNSUPPORTED_BACKOFF nicht mehr gefragt -- sonst kostet es bei
+          jedem Poll einen Token-Refresh und wirft offene Web-UI-Sitzungen raus.
+        - Beim ersten Timeout/Verbindungsfehler bricht dieser Host fuer diesen
+          Poll ab: ein haengender Adapter darf den Poll nicht um n x 10 s
+          verlaengern.
+        - Statische Werte werden feldweise gemerkt; ein einzelner Fehlschlag
+          ueberschreibt keinen guten Wert.
+        """
+        host = client.host
+        now = dt_util.utcnow()
+        aborted = False
+
+        async def read(
+            name: str, fn: Callable[[], Awaitable[list[int]]]
+        ) -> list[int] | None:
+            nonlocal aborted
+            if aborted:
+                return None
+            until = self._unsupported.get((host, name))
+            if until is not None and now < until:
+                return None
+            try:
+                return await fn()
+            except GoCoaxCsrfError as err:
+                _LOGGER.debug("%s: %s abgelehnt, pausiert: %s", host, name, err)
+                self._unsupported[(host, name)] = now + UNSUPPORTED_BACKOFF
+            except (GoCoaxError, ClientError, TimeoutError) as err:
+                _LOGGER.debug("%s: %s nicht lesbar: %s", host, name, err)
+                aborted = True
+            return None
+
+        phy = await read("eth_phy", client.async_eth_phy)
+        if phy is not None and len(phy) <= ETH_DUPLEX:
+            phy = None
+        privacy = await read("privacy_cfg", client.async_privacy_cfg)
+
+        cached_at, static = self._static_info.get(host, (None, {}))
+        # Fehlt noch ein Wert, frueher erneut versuchen -- aber nicht bei jedem Poll.
+        interval = (
+            STATIC_RETRY_INTERVAL if None in static.values() else STATIC_INFO_INTERVAL
+        )
+        if cached_at is None or now - cached_at >= interval:
+            fw = await read("fw_versions", client.async_fw_versions)
+            local = await read("local_info", client.async_local_info)
+            dhcp = await read("dhcp", client.async_dhcp)
+            ip = await read("own_ip", client.async_own_ip)
+            mask = await read("netmask", client.async_netmask)
+            gw = await read("gateway", client.async_gateway)
+            fresh = {
+                "fw_active": dotted_version(fw[0]) if fw else None,
+                "fw_backup": dotted_version(fw[1]) if fw and len(fw) > 1 else None,
+                "soc_version": (soc_version(local) or None) if local else None,
+                "dhcp": bool(dhcp[0]) if dhcp else None,
+                "ip_address": ipv4(ip[0]) if ip else None,
+                "netmask": ipv4(mask[0]) if mask else None,
+                "gateway": ipv4(gw[0]) if gw else None,
+            }
+            # Feldweise: neuer Wert gewinnt, sonst bleibt der letzte gute.
+            static = {k: v if v is not None else static.get(k) for k, v in fresh.items()}
+            if not aborted:
+                self._static_info[host] = (now, static)
+
+        return AdapterInfo(
+            eth_link=bool(phy[ETH_LINK]) if phy else None,
+            eth_speed=ETH_SPEED_MBIT.get(phy[ETH_SPEED]) if phy else None,
+            eth_full_duplex=bool(phy[ETH_DUPLEX]) if phy else None,
+            privacy=bool(privacy[0] & PRIVACY_ENABLED_BIT) if privacy else None,
+            **static,
+        )
+
+    @callback
+    def _lookup_unknown_ips(self, network: MocaNetwork) -> None:
+        """Neuer Knoten ohne IP: kennt HA seine IP schon (DHCP, Tracker, Scan)?
+
+        Der dhcp-Matcher "registered_devices" greift erst bei der naechsten
+        Meldung fuer diese MAC -- bei einer DHCP-Lease kann das Stunden dauern.
+        Deshalb einmal je MAC sofort nachsehen und denselben Flow anstossen.
+        """
+        if "dhcp" not in self.hass.config.components:
+            return
+        missing = (
+            set(network.nodes) - set(self._host_macs.values()) - self._ip_lookup_done
+        )
+        if not missing:
+            return
+        from homeassistant.components import dhcp  # noqa: PLC0415
+
+        known = {
+            normalize_mac(info.macaddress): info
+            for info in dhcp.async_discovered_service_info(self.hass)
+        }
+        for mac in missing:
+            self._ip_lookup_done.add(mac)
+            if (info := known.get(mac)) is None:
+                continue
+            discovery_flow.async_create_flow(
+                self.hass, DOMAIN, {"source": SOURCE_DHCP}, info
+            )
+
+    @callback
+    def _sync_device_versions(self, network: MocaNetwork) -> None:
+        """Firmware-Version am Device nachziehen, z. B. nach einem Update."""
+        registry = dr.async_get(self.hass)
+        for node in network.nodes.values():
+            fw = node.info.fw_active if node.info else None
+            if fw is None:
+                continue
+            identifier = (DOMAIN, node.mac)
+            # async_get_device(identifiers=...) ist ab 2026.11 deprecated; der
+            # Nachfolger fehlt in aelteren Versionen.
+            if hasattr(registry, "async_get_device_by_identifier"):
+                device = registry.async_get_device_by_identifier(
+                    identifier, self.config_entry.entry_id
+                )
+            else:
+                device = registry.async_get_device(identifiers={identifier})
+            if device is not None and device.sw_version != fw:
+                registry.async_update_device(device.id, sw_version=fw)
 
     def _check_auth_grace(self, err: GoCoaxAuthError) -> None:
         """Escalate to reauth only once 401s have lasted longer than AUTH_GRACE."""

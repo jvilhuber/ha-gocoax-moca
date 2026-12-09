@@ -1,8 +1,18 @@
 {
   "domain": "gocoax_moca",
   "name": "GoCoax MoCA",
-  "codeowners": ["@JanBaumy"],
+  "after_dependencies": [
+    "dhcp"
+  ],
+  "codeowners": [
+    "@JanBaumy"
+  ],
   "config_flow": true,
+  "dhcp": [
+    {
+      "registered_devices": true
+    }
+  ],
   "documentation": "https://github.com/JanBaumy/ha-gocoax-moca",
   "integration_type": "hub",
   "iot_class": "local_polling",

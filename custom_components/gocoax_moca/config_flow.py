@@ -14,8 +14,11 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
+from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from .api import GoCoaxAuthError, GoCoaxClient, GoCoaxError
 from .api.decode import (
@@ -97,7 +100,10 @@ class GoCoaxConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
             except GoCoaxAuthError:
                 errors["base"] = "invalid_auth"
-            except (GoCoaxError, ClientError, TimeoutError):
+            except (GoCoaxError, ClientError, TimeoutError) as err:
+                # %s, not %r: the repr of aiohttp errors carries the request headers,
+                # including the Basic-Auth credentials.
+                _LOGGER.warning("Adapter not reachable: %s: %s", type(err).__name__, err)
                 errors["base"] = "cannot_connect"
             except (IndexError, KeyError, ValueError):
                 _LOGGER.exception("Unerwartete Antwort von %s", user_input[CONF_HOST])
@@ -173,7 +179,10 @@ class GoCoaxConfigFlow(ConfigFlow, domain=DOMAIN):
                 except GoCoaxAuthError:
                     errors["base"] = "invalid_auth"
                     break
-                except (GoCoaxError, ClientError, TimeoutError):
+                except (GoCoaxError, ClientError, TimeoutError) as err:
+                    # %s, not %r: the repr of aiohttp errors carries the request headers,
+                    # including the Basic-Auth credentials.
+                    _LOGGER.warning("Adapter not reachable: %s: %s", type(err).__name__, err)
                     errors["base"] = "cannot_connect"
                     break
                 # Eine vertippte IP wuerde sonst die Ethernet-Zaehler eines
@@ -203,6 +212,75 @@ class GoCoaxConfigFlow(ConfigFlow, domain=DOMAIN):
             data={**self._data, CONF_PEERS: peers},
         )
 
+    async def async_step_dhcp(
+        self, discovery_info: DhcpServiceInfo
+    ) -> ConfigFlowResult:
+        """HA kennt die IP zur MAC eines unserer Adapter -> IP eintragen.
+
+        Ausgeloest vom dhcp-Matcher "registered_devices" (DHCP-Anfragen, Router-
+        Device-Tracker, HAs Netzwerk-Scan) oder vom Coordinator, wenn ein neuer
+        Knoten im MoCA-Netz auftaucht. Pflegt nur bestehende Entries; ein neues
+        Netz wird weiterhin von Hand angelegt. Die IP wird nur uebernommen, wenn
+        der Adapter dort mit den Zugangsdaten des Entries antwortet und seine
+        eigene MAC die erwartete ist.
+        """
+        mac = normalize_mac(discovery_info.macaddress)
+        ip = discovery_info.ip
+        await self.async_set_unique_id(mac)
+
+        entry = self._entry_for_mac(mac)
+        if entry is None:
+            return self.async_abort(reason="not_moca_node")
+
+        is_host = entry.unique_id == mac
+        peers = dict(entry.data.get(CONF_PEERS, {}))
+        current = entry.data[CONF_HOST] if is_host else peers.get(mac)
+        if current == ip:
+            return self.async_abort(reason="already_configured")
+
+        try:
+            info = await _probe(
+                self.hass, ip, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
+            )
+        except GoCoaxAuthError:
+            # Typisch: neuer Adapter noch mit Werkspasswort.
+            _LOGGER.warning(
+                "MoCA-Adapter %s unter %s gefunden, aber das Passwort des "
+                "Eintrags passt nicht -- gleiches Admin-Passwort setzen",
+                format_mac(mac),
+                ip,
+            )
+            return self.async_abort(reason="invalid_auth")
+        except (GoCoaxError, ClientError, TimeoutError, IndexError, KeyError) as err:
+            _LOGGER.debug("DHCP-Discovery %s: %s nicht erreichbar: %s", mac, ip, err)
+            return self.async_abort(reason="cannot_connect")
+        if info["own_mac"] != mac:
+            return self.async_abort(reason="wrong_device")
+
+        if is_host:
+            data = {**entry.data, CONF_HOST: ip}
+        else:
+            data = {**entry.data, CONF_PEERS: {**peers, mac: ip}}
+        _LOGGER.info("MoCA-Adapter %s: IP %s uebernommen", format_mac(mac), ip)
+        return self.async_update_reload_and_abort(entry, data=data, reason="ip_updated")
+
+    @callback
+    def _entry_for_mac(self, mac: str) -> GoCoaxConfigEntry | None:
+        """Der Entry, zu dessen MoCA-Netz diese MAC gehoert."""
+        registry = dr.async_get(self.hass)
+        for entry in self._async_current_entries(include_ignore=False):
+            if entry.unique_id == mac or mac in entry.data.get(CONF_PEERS, {}):
+                return entry
+            # Gerade erst im MoCA-Netz aufgetaucht: Device evtl. noch nicht angelegt.
+            coordinator = getattr(entry, "runtime_data", None)
+            if coordinator is not None and coordinator.data is not None:
+                if mac in coordinator.data.nodes:
+                    return entry
+            for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+                if (DOMAIN, mac) in device.identifiers:
+                    return entry
+        return None
+
     async def async_step_reauth(
         self, entry_data: dict[str, Any]
     ) -> ConfigFlowResult:
@@ -224,7 +302,10 @@ class GoCoaxConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
             except GoCoaxAuthError:
                 errors["base"] = "invalid_auth"
-            except (GoCoaxError, ClientError, TimeoutError):
+            except (GoCoaxError, ClientError, TimeoutError) as err:
+                # %s, not %r: the repr of aiohttp errors carries the request headers,
+                # including the Basic-Auth credentials.
+                _LOGGER.warning("Adapter not reachable: %s: %s", type(err).__name__, err)
                 errors["base"] = "cannot_connect"
             else:
                 return self.async_update_reload_and_abort(
@@ -259,7 +340,10 @@ class GoCoaxConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
             except GoCoaxAuthError:
                 errors["base"] = "invalid_auth"
-            except (GoCoaxError, ClientError, TimeoutError):
+            except (GoCoaxError, ClientError, TimeoutError) as err:
+                # %s, not %r: the repr of aiohttp errors carries the request headers,
+                # including the Basic-Auth credentials.
+                _LOGGER.warning("Adapter not reachable: %s: %s", type(err).__name__, err)
                 errors["base"] = "cannot_connect"
             else:
                 if info["own_mac"] != entry.unique_id:
@@ -313,7 +397,10 @@ class GoCoaxOptionsFlow(OptionsFlow):
                 except GoCoaxAuthError:
                     errors["base"] = "invalid_auth"
                     break
-                except (GoCoaxError, ClientError, TimeoutError):
+                except (GoCoaxError, ClientError, TimeoutError) as err:
+                    # %s, not %r: the repr of aiohttp errors carries the request headers,
+                    # including the Basic-Auth credentials.
+                    _LOGGER.warning("Adapter not reachable: %s: %s", type(err).__name__, err)
                     errors["base"] = "cannot_connect"
                     break
                 if info["own_mac"] != mac:

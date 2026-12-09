@@ -24,6 +24,28 @@ class LocalStats:
 
 
 @dataclass(frozen=True, slots=True)
+class AdapterInfo:
+    """Zustand und Stammdaten eines Adapters, nur von ihm selbst lesbar.
+
+    Jedes Feld ist einzeln optional: eine Firmware ohne eines der Register
+    soll nur diesen einen Wert verlieren.
+    """
+
+    eth_link: bool | None = None
+    eth_speed: int | None = None  # Mbit/s
+    eth_full_duplex: bool | None = None
+    privacy: bool | None = None
+    fw_active: str | None = None
+    fw_backup: str | None = None
+    soc_version: str | None = None
+    dhcp: bool | None = None
+    # Aktuelle Adresse (0x20b) -- mit DHCP vermutlich die bezogene, ungetestet.
+    ip_address: str | None = None
+    netmask: str | None = None
+    gateway: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class MocaNode:
     """Ein Knoten im MoCA-Netz, identifiziert ueber seine MAC."""
 
@@ -34,6 +56,7 @@ class MocaNode:
     gcd: int | None
     is_nc: bool
     local: LocalStats | None = None
+    info: AdapterInfo | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +70,8 @@ class MocaNetwork:
     nodes: dict[str, MocaNode]  # key: normalisierte MAC
     rates: dict[tuple[str, str], PhyRate]  # (von_mac, nach_mac)
     beacon_channel: int | None = None
+    primary_channel: int | None = None
+    secondary_channel: int | None = None
     first_channel: int | None = None
     num_channels: int | None = None
     lof: int | None = None
